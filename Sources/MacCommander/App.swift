@@ -7,7 +7,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { ArchiveStore.shared.cleanup() }
+        MainActor.assumeIsolated {
+            ArchiveStore.shared.cleanup()
+            SFTPRegistry.shared.connections.forEach { $0.disconnect() }   // ssh-Master beenden
+        }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
@@ -30,6 +33,37 @@ struct MacCommanderApp: App {
         }
         .windowToolbarStyle(.unified(showsTitle: true))
         .commands {
+            CommandGroup(replacing: .undoRedo) {
+                Button(model.undoTitle.map { "„\($0)“ widerrufen" } ?? "Widerrufen") { model.undoOrText() }
+                    .keyboardShortcut("z", modifiers: .command)
+                Button("Wiederholen") { NSApp.sendAction(Selector(("redo:")), to: nil, from: nil) }
+                    .keyboardShortcut("z", modifiers: [.command, .shift])
+            }
+            CommandGroup(before: .toolbar) {
+                Button(model.quickView ? "Vorschau schließen" : "Vorschau im anderen Panel") { model.toggleQuickView() }
+                    .keyboardShortcut("q", modifiers: .control)
+                Menu("Spalten") {
+                    ForEach(Column.allCases) { c in
+                        Button((model.columns.contains(c) ? "✓ " : "    ") + c.title) { model.toggleColumn(c) }
+                    }
+                    Divider()
+                    Button("Standardspalten") { model.resetColumns() }
+                }
+                Button("Schrift größer") { model.changeFont(1) }.keyboardShortcut("+", modifiers: [.command, .option])
+                Button("Schrift kleiner") { model.changeFont(-1) }.keyboardShortcut("-", modifiers: [.command, .option])
+                Button("Normale Schriftgröße") { model.changeFont(0) }.keyboardShortcut("0", modifiers: [.command, .option])
+                Divider()
+                Button("Versteckte Dateien ein/aus") { model.toggleHidden() }
+                Divider()
+            }
+            CommandMenu("Tags") {
+                ForEach(Array(Tags.menuOrder.enumerated()), id: \.offset) { n, idx in
+                    Button(Tags.names[idx]) { model.toggleTag(idx) }
+                        .keyboardShortcut(KeyEquivalent(Character(String(n + 1))), modifiers: .control)
+                }
+                Divider()
+                Button("Alle Tags entfernen") { model.clearTags() }.keyboardShortcut("0", modifiers: .control)
+            }
             CommandGroup(replacing: .newItem) {
                 Button("Neuer Tab") { model.cur.newTab() }.keyboardShortcut("t", modifiers: .command)
                 Button("Tab schließen") { model.cur.closeTab(model.cur.tabIndex) }
@@ -50,6 +84,7 @@ struct MacCommanderApp: App {
                 Button("Suchen … (⌥F7)") { model.openSearch() }.keyboardShortcut("f", modifiers: .command)
                 Button("Mehrfach umbenennen …") { model.openRename() }.keyboardShortcut("m", modifiers: .control)
                 Button("Ordner vergleichen … (⇧F2)") { model.openCompare() }
+                Button("Prüfsummen …") { model.openChecksum() }
                 Divider()
                 Button("Pfad kopieren") { model.copyPaths() }.keyboardShortcut("c", modifiers: [.command, .option])
                 Button("Im Finder zeigen") { model.revealInFinder() }.keyboardShortcut("r", modifiers: [.command, .option])
@@ -64,6 +99,8 @@ struct MacCommanderApp: App {
                 Divider()
                 Button("Gruppe markieren …") { model.selectPattern(select: true) }.keyboardShortcut("+", modifiers: .command)
                 Button("Gruppe abwählen …") { model.selectPattern(select: false) }.keyboardShortcut("-", modifiers: .command)
+                Divider()
+                Button("Schnellfilter (⌃S)") { model.cur.filter = model.cur.filter == nil ? "" : nil }
             }
             CommandMenu("Gehe zu") {
                 Button("Zurück") { model.cur.goBack() }.keyboardShortcut("[", modifiers: .command)
@@ -72,7 +109,9 @@ struct MacCommanderApp: App {
                 Button("Pfad eingeben …") { model.cur.editingPath = true }.keyboardShortcut("l", modifiers: .command)
                 Divider()
                 Button("Panels tauschen") { model.swapPanels() }.keyboardShortcut("u", modifiers: .command)
-                Button("Versteckte Dateien ein/aus") { model.toggleHidden() }
+                Divider()
+                Button("Mit Server verbinden …") { model.openConnect() }.keyboardShortcut("k", modifiers: .command)
+                Button("Server trennen") { model.disconnect(model.cur) }
                 Divider()
                 Button("Ordner zu Favoriten") { model.addFavorite() }.keyboardShortcut("d", modifiers: .command)
             }

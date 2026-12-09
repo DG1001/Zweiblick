@@ -22,7 +22,12 @@ Für `/Library` etc. unter Systemeinstellungen → Datenschutz → „Vollständ
 | F5 / F6 | Kopieren / Verschieben ins andere Panel |
 | ⌥F5 | markierte Einträge als ZIP ins andere Panel packen |
 | F7 / F8 (Entf, ⌘⌫) | Ordner anlegen / in den Papierkorb |
-| Buchstaben tippen | Schnellsuche |
+| ⌘Z | letzte Dateiaktion widerrufen (Umbenennen, Kopieren, Verschieben, Papierkorb, Anlegen, Packen) |
+| Buchstaben tippen | Schnellsuche (springt zum ersten passenden Namen) |
+| ⌃S | Schnellfilter: Tippen blendet alles andere aus, ⌫ löscht, Esc beendet |
+| ⌃Q | Vorschau der Datei unter dem Cursor im anderen Panel |
+| ⌃1 … ⌃7 / ⌃0 | Finder-Tag Rot … Grau umschalten / alle entfernen |
+| ⌥⌘+ / ⌥⌘- / ⌥⌘0 | Schrift größer / kleiner / normal |
 | ⌘← / ⌘→ | anderes Panel auf diesen Ordner setzen |
 | ⌘U | Panels tauschen |
 | ⌘[ / ⌘] | zurück / vorwärts (Verlauf je Tab) |
@@ -36,7 +41,8 @@ Für `/Library` etc. unter Systemeinstellungen → Datenschutz → „Vollständ
 | ⌃M | Mehrfach umbenennen (`[N]` Name, `[E]` Erweiterung, `[C]` Zähler, Suchen/Ersetzen) |
 | ⇧F2 | Ordner vergleichen und Unterschiede markieren |
 | Enter auf zip, tar(.gz/.bz2/.xz), 7z, jar | Archiv wie einen Ordner öffnen (nur lesen; F5 kopiert heraus) |
-| ⌘J | Befehlszeile (`cd`, beliebige Shell-Befehle im aktiven Ordner) |
+| ⌘K | mit SFTP-Server verbinden |
+| ⌘J | Befehlszeile (`cd`, beliebige Shell-Befehle im aktiven Ordner; auf Servern per ssh) |
 
 Mit gedrückter ⇧- bzw. ⌥-Taste zeigt die F-Tastenleiste die Zweitbelegung.
 
@@ -45,5 +51,21 @@ Mit gedrückter ⇧- bzw. ⌥-Taste zeigt die F-Tastenleiste die Zweitbelegung.
 - Die Pfadleiste ist klickbar; Doppelklick oder ⌘L zum Eintippen.
 - Dateien zwischen den Panels oder aus dem Finder hineinziehen kopiert sie, mit ⌘ beim Ablegen werden sie verschoben.
 - Ordner aktualisieren sich von selbst, wenn sich ihr Inhalt außerhalb der App ändert.
+- Rechtsklick auf die Spaltenköpfe wählt Spalten (Typ, Größe, Geändert, Erstellt, Rechte, Git); die Ränder lassen sich ziehen.
+
+## Git
+In Git-Repositories färben sich geänderte (orange), neue (grün), unversionierte (türkis) und Konflikt-Dateien (rot);
+Ordner zeigen den wichtigsten Zustand darin. Die Fußzeile nennt Branch, ↑/↓ gegenüber dem Upstream und die Anzahl Änderungen.
+Braucht die Xcode-Befehlszeilenwerkzeuge (sonst bleibt die Anzeige aus).
+
+## SFTP
+⌘K oder das Netzwerksymbol öffnet die Verbindung. Angemeldet wird über das System-`ssh`: Einträge aus `~/.ssh/config`,
+Schlüssel, `ssh-agent` und `known_hosts` gelten wie im Terminal. Passwörter und Hostschlüssel-Rückfragen erscheinen als Dialog;
+MacCommander speichert keine Passwörter. Eine Verbindung bleibt 10 Minuten nach der letzten Aktion offen (ssh ControlMaster).
+
+Auf dem Server gehen: Blättern, F5 herunter- bzw. hochladen (auch per Ziehen ins Panel), F6, F2, F7, F8 (endgültig – Server haben keinen Papierkorb),
+F3 Übersicht, F4 bzw. Enter öffnen eine lokale Kopie (Änderungen werden nicht zurückgeladen), Befehlszeile per ssh, ⌥⌘T öffnet ein Terminal mit ssh-Sitzung.
+Nicht auf Servern: Suchen, Vergleichen, Mehrfach-Umbenennen, Packen, Tags, Prüfsummen, ⌘Z.
+Der Auswerfen-Knopf neben dem Servernamen trennt die Verbindung.
 
 Auf Mac-Tastaturen ggf. `fn` mit F-Taste drücken – oder die Buttons unten bzw. ⌘2…⌘8 (Menü „Befehle“) nutzen.

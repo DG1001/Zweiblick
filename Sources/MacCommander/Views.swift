@@ -1,4 +1,5 @@
 import SwiftUI
+import Quartz
 import UniformTypeIdentifiers
 
 // MARK: - Fenster
@@ -10,9 +11,9 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                PaneView(pane: app.panes[0], isActive: app.active == 0)
+                slot(0)
                 Divider()
-                PaneView(pane: app.panes[1], isActive: app.active == 1)
+                slot(1)
             }
             if app.showOutput { OutputView() }
             Divider()
@@ -30,6 +31,8 @@ struct ContentView: View {
                 case .search: SearchView(root: app.cur.url, includeHidden: app.cur.showHidden)
                 case .rename: RenameView(urls: app.renameSources)
                 case .compare: CompareView(left: app.panes[0].url, right: app.panes[1].url, includeHidden: app.cur.showHidden)
+                case .checksum: ChecksumView(urls: app.checksumSources)
+                case .connect: ConnectView(target: app.cur)
                 }
             }.environmentObject(app)
         }
@@ -41,12 +44,23 @@ struct ContentView: View {
         .onChange(of: app.focusCommand) { _, v in if v { cmdFocused = true; app.focusCommand = false } }
     }
 
+    /// Mit ⌃Q zeigt das inaktive Panel eine Vorschau der Datei unter dem Cursor
+    @ViewBuilder private func slot(_ i: Int) -> some View {
+        if app.quickView && app.active != i {
+            PreviewPane(pane: app.cur)
+        } else {
+            PaneView(pane: app.panes[i], isActive: app.active == i)
+        }
+    }
+
     private var commandLine: some View {
         HStack(spacing: 6) {
-            Image(systemName: "chevron.right").font(.system(size: 10, weight: .heavy)).foregroundStyle(.tint)
+            Image(systemName: app.cur.isRemote ? "network" : "chevron.right")
+                .font(.system(size: 10, weight: .heavy)).foregroundStyle(.tint)
             Text("\(app.cur.title) $").lineLimit(1).font(.system(size: 12, design: .monospaced))
                 .foregroundStyle(.secondary).fixedSize()
-            TextField("Befehl ausführen …  (cd, ls, git …)  ⌘J", text: $app.command)
+            TextField(app.cur.isRemote ? "Befehl auf dem Server ausführen …  ⌘J" : "Befehl ausführen …  (cd, ls, git …)  ⌘J",
+                      text: $app.command)
                 .textFieldStyle(.plain).font(.system(size: 12, design: .monospaced))
                 .focused($cmdFocused)
                 .onSubmit { app.runCommand() }
@@ -72,6 +86,11 @@ struct ContentView: View {
                 .help("Übergeordneter Ordner (⌫)")
         }
         ToolbarItemGroup(placement: .primaryAction) {
+            Button { app.openConnect() } label: { Label("Server", systemImage: "network") }
+                .help("Mit SFTP-Server verbinden (⌘K)")
+            Button { app.toggleQuickView() } label: {
+                Label("Vorschau", systemImage: app.quickView ? "eye.square.fill" : "eye.square")
+            }.help("Vorschau im anderen Panel (⌃Q)")
             Button { app.toggleHidden() } label: {
                 Label("Versteckte Dateien", systemImage: app.cur.showHidden ? "eye" : "eye.slash")
             }.help("Versteckte Dateien ein/aus (⌘⇧.)")
@@ -133,6 +152,7 @@ struct FKeyBar: View {
 
     /// Belegung wie im Total Commander; mit ⇧ bzw. ⌥ die Zweitbelegung
     private func action(_ n: Int, shift: Bool, opt: Bool) -> (String, () -> Void)? {
+        let remote = app.cur.isRemote || app.other.isRemote
         switch (n, shift, opt) {
         case (2, true, _): return ("Vergleichen", app.openCompare)
         case (4, true, _): return ("Neue Datei", app.newFile)
@@ -142,10 +162,12 @@ struct FKeyBar: View {
         case (2, _, _): return ("Umbenennen", app.rename)
         case (3, _, _): return ("Ansehen", app.view)
         case (4, _, _): return ("Bearbeiten", app.edit)
-        case (5, _, _): return ("Kopieren", { app.transfer(move: false) })
+        case (5, _, _):
+            let t = app.cur.isRemote ? "Herunterladen" : (app.other.isRemote ? "Hochladen" : "Kopieren")
+            return (t, { app.transfer(move: false) })
         case (6, _, _): return ("Verschieben", { app.transfer(move: true) })
         case (7, _, _): return ("Ordner", app.makeFolder)
-        case (8, _, _): return ("Löschen", app.trash)
+        case (8, _, _): return (remote && app.cur.isRemote ? "Endgültig löschen" : "Löschen", app.trash)
         default: return nil
         }
     }
@@ -184,6 +206,9 @@ struct PaneView: View {
     let isActive: Bool
     @State private var dropTarget = false
 
+    /// Git-Spalte nur in Repositories
+    private var columns: [Column] { app.columns.filter { $0 != .git || pane.git != nil } }
+
     var body: some View {
         VStack(spacing: 0) {
             PlacesBar(pane: pane)
@@ -191,6 +216,7 @@ struct PaneView: View {
             PathBar(pane: pane, isActive: isActive)
             header
             Divider()
+            if let f = pane.filter { filterBar(f) }
             list
             Divider()
             footer
@@ -210,14 +236,31 @@ struct PaneView: View {
         .simultaneousGesture(TapGesture().onEnded { app.active = pane.index })
     }
 
+    private func filterBar(_ f: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "line.3.horizontal.decrease.circle.fill").foregroundStyle(.tint)
+            Text(f.isEmpty ? "Tippen zum Filtern …" : f)
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .foregroundStyle(f.isEmpty ? Color.secondary : Color.primary)
+            Spacer()
+            Text("\(pane.items.filter { !$0.isParent }.count) Treffer").font(.system(size: 11)).foregroundStyle(.secondary)
+            Button { pane.filter = nil } label: { Image(systemName: "xmark.circle.fill") }
+                .buttonStyle(.plain).foregroundStyle(.secondary).help("Filter beenden (Esc)")
+        }
+        .padding(.horizontal, 10).frame(height: 24)
+        .background(Color.accentColor.opacity(0.12))
+    }
+
     private var list: some View {
-        ScrollViewReader { proxy in
+        let cols = columns
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(pane.items.enumerated()), id: \.element.id) { i, item in
                         RowView(item: item, index: i, isCursor: i == pane.cursor,
                                 isMarked: pane.marked.contains(item.url), isActive: isActive,
-                                dirSize: pane.dirSizes[item.url])
+                                dirSize: pane.dirSizes[item.url], columns: cols, widths: app.widths,
+                                fontSize: app.fontSize, git: pane.gitStates[item.name])
                             .id(item.id)
                             .contentShape(Rectangle())
                             .onTapGesture { click(i, item) }
@@ -264,7 +307,18 @@ struct PaneView: View {
 
     @ViewBuilder
     private func menu(_ i: Int, _ item: FileItem) -> some View {
-        if !item.isParent {
+        if item.isParent {
+            Button("Übergeordneter Ordner") { pane.goUp() }
+        } else if pane.isRemote {
+            Button("Öffnen") { prepare(i, item); pane.open() }
+            Button("Übersicht") { prepare(i, item); app.view() }
+            Button("Pfad kopieren") { prepare(i, item); app.copyPaths() }
+            Divider()
+            Button("Herunterladen ins andere Panel") { prepare(i, item); app.transfer(move: false) }
+            Button("Umbenennen …") { prepare(i, item); app.rename() }
+            Divider()
+            Button("Endgültig löschen …", role: .destructive) { prepare(i, item); app.trash() }
+        } else {
             Button("Öffnen") { prepare(i, item); pane.open() }
             if !item.isEnterable {
                 Menu("Öffnen mit") {
@@ -279,15 +333,23 @@ struct PaneView: View {
             Button("Übersicht") { prepare(i, item); app.view() }
             Button("Im Finder zeigen") { prepare(i, item); app.revealInFinder() }
             Button("Pfad kopieren") { prepare(i, item); app.copyPaths() }
+            if !item.isDir { Button("Prüfsumme …") { prepare(i, item); app.openChecksum() } }
+            Menu("Tags") {
+                ForEach(Tags.menuOrder, id: \.self) { idx in
+                    Button(Tags.names[idx]) { prepare(i, item); app.toggleTag(idx) }
+                }
+                Divider()
+                Button("Alle entfernen") { prepare(i, item); app.clearTags() }
+            }
             Divider()
-            Button("Ins andere Panel kopieren") { prepare(i, item); app.transfer(move: false) }
+            Button(app.other.isRemote ? "Hochladen ins andere Panel" : "Ins andere Panel kopieren") {
+                prepare(i, item); app.transfer(move: false)
+            }
             Button("Ins andere Panel verschieben") { prepare(i, item); app.transfer(move: true) }
             Button("Umbenennen …") { prepare(i, item); app.rename() }
             Button("Als ZIP packen …") { prepare(i, item); app.pack() }
             Divider()
             Button("In den Papierkorb", role: .destructive) { prepare(i, item); app.trash() }
-        } else {
-            Button("Übergeordneter Ordner") { pane.goUp() }
         }
     }
 
@@ -297,7 +359,8 @@ struct PaneView: View {
                 ForEach(Array(pane.tabs.enumerated()), id: \.offset) { i, t in
                     let sel = i == pane.tabIndex
                     HStack(spacing: 5) {
-                        Image(systemName: "folder.fill").font(.system(size: 10))
+                        Image(systemName: (sel ? pane.isRemote : t.remote != nil) ? "server.rack" : "folder.fill")
+                            .font(.system(size: 10))
                             .foregroundStyle(sel ? Color.accentColor : Color.secondary)
                         Text(sel ? pane.title : t.title).lineLimit(1)
                         Button { pane.closeTab(i) } label: {
@@ -319,16 +382,33 @@ struct PaneView: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            col("Name", .name).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 22)
-            col("Typ", .ext).frame(width: 44, alignment: .leading)
-            col("Größe", .size).frame(width: 78, alignment: .trailing)
-            col("Geändert", .date).frame(width: 104, alignment: .trailing)
+            sortButton("Name", .name).frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, app.fontSize + 10)
+            ForEach(columns) { c in
+                Group {
+                    if let k = c.sortKey { sortButton(c.title, k) } else { Text(c.title) }
+                }
+                .lineLimit(1)
+                .frame(width: app.width(c), alignment: c.trailing ? .trailing : .leading)
+                .overlay(alignment: .leading) {
+                    ColumnResizer(width: app.width(c)) { app.setWidth(c, $0) }.offset(x: -7)
+                }
+            }
         }
         .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
         .padding(.horizontal, 8).frame(height: 22)
+        .contentShape(Rectangle())
+        .contextMenu {
+            ForEach(Column.allCases) { c in
+                Toggle(c.title, isOn: Binding(get: { app.columns.contains(c) }, set: { _ in app.toggleColumn(c) }))
+            }
+            Divider()
+            Button("Standardspalten") { app.resetColumns() }
+        }
+        .help("Rechtsklick: Spalten wählen · Ränder ziehen: Breite ändern")
     }
 
-    private func col(_ t: String, _ k: SortKey) -> some View {
+    private func sortButton(_ t: String, _ k: SortKey) -> some View {
         Button { pane.sort(by: k) } label: {
             HStack(spacing: 3) {
                 Text(t).foregroundStyle(pane.sortKey == k ? Color.primary : Color.secondary)
@@ -336,7 +416,7 @@ struct PaneView: View {
                     Image(systemName: pane.ascending ? "chevron.up" : "chevron.down").font(.system(size: 8, weight: .bold))
                 }
             }
-        }.buttonStyle(.plain).help("Nach \(t) sortieren")
+        }.buttonStyle(.plain)
     }
 
     private var footer: some View {
@@ -344,6 +424,7 @@ struct PaneView: View {
             Text(pane.footer).lineLimit(1).truncationMode(.middle)
                 .foregroundStyle(pane.error == nil ? Color.secondary : Color.orange)
             Spacer(minLength: 4)
+            if let g = pane.git { GitChip(g: g) }
             if let v = pane.volume, !pane.isArchive {
                 ProgressView(value: Double(v.total - v.free), total: Double(v.total))
                     .progressViewStyle(.linear).frame(width: 54).controlSize(.mini)
@@ -356,7 +437,108 @@ struct PaneView: View {
     }
 }
 
-// MARK: - Orte & Favoriten
+/// Griff zwischen zwei Spaltenköpfen; Ziehen nach links verbreitert die Spalte
+struct ColumnResizer: View {
+    let width: CGFloat
+    let set: (CGFloat) -> Void
+    @State private var start: CGFloat?
+
+    var body: some View {
+        Rectangle().fill(Color.secondary.opacity(0.3)).frame(width: 1, height: 12)
+            .frame(width: 10, height: 20)
+            .contentShape(Rectangle())
+            .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { v in
+                    if start == nil { start = width }
+                    set((start ?? width) - v.translation.width)
+                }
+                .onEnded { _ in start = nil })
+    }
+}
+
+// MARK: - Vorschau im anderen Panel
+
+struct PreviewPane: View {
+    @EnvironmentObject var app: AppModel
+    @ObservedObject var pane: Pane
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Image(systemName: "eye").foregroundStyle(.tint)
+                Text("Vorschau").font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Button { app.toggleQuickView() } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Vorschau schließen (⌃Q)")
+            }
+            .padding(.horizontal, 10).frame(height: 30)
+            Divider()
+            if let item = pane.current, !item.isParent {
+                info(item)
+                Divider()
+                if item.url.isFileURL {
+                    QuickLookView(url: item.url).id(item.url)
+                } else {
+                    placeholder("Serverdateien zeigt F3 nach dem Laden", icon: "network")
+                }
+            } else {
+                placeholder("Datei im anderen Panel auswählen", icon: "doc.viewfinder")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .controlBackgroundColor))
+    }
+
+    private func info(_ item: FileItem) -> some View {
+        let kind = item.url.isFileURL
+            ? (try? item.url.resourceValues(forKeys: [.localizedTypeDescriptionKey]))?.localizedTypeDescription : nil
+        return HStack(spacing: 10) {
+            Image(nsImage: item.url.isFileURL ? NSWorkspace.shared.icon(forFile: item.url.path) : IconCache.icon(for: item))
+                .resizable().frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.name).font(.system(size: 13, weight: .semibold)).lineLimit(2).truncationMode(.middle)
+                Text([kind, item.isDir ? nil : Fmt.bytes(item.size), item.modified.map { Fmt.date.string(from: $0) }]
+                        .compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                if let g = pane.gitStates[item.name] {
+                    Text("Git: \(g.label)").font(.system(size: 11, weight: .medium)).foregroundStyle(g.color)
+                }
+            }
+            Spacer()
+        }
+        .padding(10)
+    }
+
+    private func placeholder(_ text: String, icon: String) -> some View {
+        VStack(spacing: 8) {
+            Image(systemName: icon).font(.system(size: 34)).foregroundStyle(.tertiary)
+            Text(text).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// Eingebettete Quick-Look-Vorschau (Bilder, PDF, Text, Audio, Video …)
+struct QuickLookView: NSViewRepresentable {
+    let url: URL
+
+    func makeNSView(context: Context) -> QLPreviewView {
+        let v = QLPreviewView(frame: .zero, style: .normal)!
+        v.autostarts = false
+        v.shouldCloseWithWindow = true
+        v.previewItem = url as NSURL
+        return v
+    }
+
+    func updateNSView(_ v: QLPreviewView, context: Context) {
+        if (v.previewItem as? NSURL) as URL? != url { v.previewItem = url as NSURL }
+    }
+
+    static func dismantleNSView(_ v: QLPreviewView, coordinator: ()) { v.close() }
+}
+
+// MARK: - Orte, Server & Favoriten
 
 struct PlacesBar: View {
     @EnvironmentObject var app: AppModel
@@ -375,15 +557,28 @@ struct PlacesBar: View {
         HStack(spacing: 2) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 2) {
-                    ForEach(app.volumes, id: \.url) { v in
-                        PlaceButton(title: v.name, icon: v.url.path == "/" ? "internaldrive" : "externaldrive",
-                                    showTitle: true, selected: pane.url.path.hasPrefix(v.url.path) && (v.url.path != "/" || !pane.url.path.hasPrefix("/Volumes/"))) {
-                            go(v.url)
+                    if let r = pane.remote {
+                        PlaceButton(title: r.host.title, icon: "server.rack", showTitle: true, selected: true) {
+                            app.active = pane.index
+                            pane.navigate(to: r.url(r.home))
                         }
+                        Button { app.disconnect(pane) } label: { Image(systemName: "eject.fill").font(.system(size: 10)) }
+                            .buttonStyle(.borderless).help("Verbindung trennen")
+                        Divider().frame(height: 14).padding(.horizontal, 4)
+                    }
+                    ForEach(app.volumes, id: \.url) { v in
+                        let selected = !pane.isRemote && pane.url.path.hasPrefix(v.url.path)
+                            && (v.url.path != "/" || !pane.url.path.hasPrefix("/Volumes/"))
+                        PlaceButton(title: v.name, icon: v.url.path == "/" ? "internaldrive" : "externaldrive",
+                                    showTitle: true, selected: selected) { go(v.url) }
                     }
                     Divider().frame(height: 14).padding(.horizontal, 4)
                     ForEach(Self.places, id: \.2) { p in
-                        PlaceButton(title: p.0, icon: p.1, showTitle: false, selected: pane.url == p.2) { go(p.2) }
+                        PlaceButton(title: p.0, icon: p.1, showTitle: false, selected: !pane.isRemote && pane.url == p.2) { go(p.2) }
+                    }
+                    PlaceButton(title: "Mit Server verbinden … (⌘K)", icon: "network", showTitle: false, selected: false) {
+                        app.active = pane.index
+                        app.openConnect()
                     }
                 }
             }
@@ -457,16 +652,16 @@ struct PathBar: View {
     var body: some View {
         HStack(spacing: 4) {
             if pane.editingPath {
-                Image(systemName: "folder").foregroundStyle(.secondary)
+                Image(systemName: pane.isRemote ? "server.rack" : "folder").foregroundStyle(.secondary)
                 TextField("Pfad", text: $text)
                     .textFieldStyle(.plain)
                     .focused($focused)
                     .onSubmit {
-                        if text != pane.displayPath { app.go(pane, to: text) }
+                        if text != editText { app.go(pane, to: text) }
                         finish()
                     }
                     .onExitCommand { finish() }
-                    .onAppear { text = pane.displayPath; focused = true }
+                    .onAppear { text = editText; focused = true }
                     .onChange(of: focused) { _, f in if !f { pane.editingPath = false } }
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -502,9 +697,31 @@ struct PathBar: View {
         .padding(.horizontal, 6).padding(.bottom, 5)
     }
 
+    /// Beim Eintippen auf Servern nur der Serverpfad
+    private var editText: String { pane.isRemote ? pane.url.path : pane.displayPath }
+
     private func finish() {
         pane.editingPath = false
         NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+}
+
+/// Branch, Vor/Zurück und Anzahl Änderungen eines Git-Repositorys
+struct GitChip: View {
+    let g: GitInfo
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "arrow.triangle.branch")
+            Text(g.branch.isEmpty ? "–" : g.branch).lineLimit(1)
+            if g.ahead > 0 { Text("↑\(g.ahead)") }
+            if g.behind > 0 { Text("↓\(g.behind)") }
+            if g.changes > 0 { Text("●\(g.changes)").foregroundStyle(.orange) }
+        }
+        .font(.system(size: 11, weight: .medium))
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .background(Capsule().fill(Color.primary.opacity(0.08)))
+        .fixedSize()
+        .help("Git-Repository \(g.root.path)\n\(g.changes) geänderte Dateien")
     }
 }
 
@@ -533,6 +750,18 @@ struct CrumbButton: View {
 
 // MARK: - Zeile
 
+extension GitState {
+    var color: Color {
+        switch self {
+        case .modified: .orange
+        case .added: .green
+        case .untracked: .teal
+        case .renamed: .blue
+        case .deleted, .conflict: .red
+        }
+    }
+}
+
 struct RowView: View {
     let item: FileItem
     let index: Int
@@ -540,12 +769,16 @@ struct RowView: View {
     let isMarked: Bool
     let isActive: Bool
     let dirSize: Int64?
+    let columns: [Column]
+    let widths: [Column: CGFloat]
+    let fontSize: CGFloat
+    let git: GitState?
 
     private var highlighted: Bool { isCursor && isActive }
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(nsImage: IconCache.icon(for: item)).resizable().frame(width: 16, height: 16)
+            Image(nsImage: IconCache.icon(for: item)).resizable().frame(width: fontSize + 4, height: fontSize + 4)
                 .overlay(alignment: .bottomLeading) {
                     if item.isSymlink {
                         Image(systemName: "arrow.up.right.circle.fill").font(.system(size: 8))
@@ -556,27 +789,54 @@ struct RowView: View {
             HStack(spacing: 4) {
                 Text(item.name).lineLimit(1).truncationMode(.middle)
                     .foregroundStyle(nameColor).opacity(item.isHidden && !highlighted ? 0.6 : 1)
+                tagDots
                 if isMarked {
-                    Image(systemName: "checkmark.circle.fill").font(.system(size: 10))
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: fontSize - 2))
                         .foregroundStyle(highlighted ? Color.white : Color.red)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(item.isDir ? "" : item.ext).lineLimit(1)
-                .frame(width: 44, alignment: .leading).foregroundStyle(secondaryColor)
-            sizeText.frame(width: 78, alignment: .trailing)
-            Text(item.modified.map { Fmt.date.string(from: $0) } ?? "")
-                .frame(width: 104, alignment: .trailing).foregroundStyle(secondaryColor)
+            ForEach(columns) { c in
+                cell(c).lineLimit(1)
+                    .frame(width: widths[c] ?? c.defaultWidth, alignment: c.trailing ? .trailing : .leading)
+            }
         }
-        .font(.system(size: 12)).monospacedDigit()
+        .font(.system(size: fontSize)).monospacedDigit()
         .fontWeight(isMarked ? .semibold : .regular)
-        .padding(.horizontal, 8).frame(height: 22)
+        .padding(.horizontal, 8).frame(height: (fontSize * 1.85).rounded())
         .background(background)
+    }
+
+    @ViewBuilder private var tagDots: some View {
+        let colors = item.tags.compactMap(Tags.color(for:))
+        if !colors.isEmpty {
+            HStack(spacing: -3) {
+                ForEach(Array(colors.prefix(3).enumerated()), id: \.offset) { _, c in
+                    Circle().fill(Color(nsColor: c)).frame(width: 8, height: 8)
+                        .overlay(Circle().stroke(highlighted ? Color.white : Color(nsColor: .controlBackgroundColor), lineWidth: 1))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func cell(_ c: Column) -> some View {
+        switch c {
+        case .ext: Text(item.isDir ? "" : item.ext).foregroundStyle(secondaryColor)
+        case .size: sizeText
+        case .date: Text(item.modified.map { Fmt.date.string(from: $0) } ?? "").foregroundStyle(secondaryColor)
+        case .created: Text(item.created.map { Fmt.date.string(from: $0) } ?? "").foregroundStyle(secondaryColor)
+        case .perms: Text(item.permissions).font(.system(size: fontSize - 1, design: .monospaced)).foregroundStyle(secondaryColor)
+        case .git:
+            Text(git?.rawValue ?? "").font(.system(size: fontSize - 1, weight: .bold, design: .monospaced))
+                .foregroundStyle(highlighted ? Color.white : (git?.color ?? .secondary))
+                .help(git?.label ?? "")
+        }
     }
 
     @ViewBuilder private var sizeText: some View {
         if item.isParent { Text("") }
-        else if item.isDir && !item.isPackage {
+        else if item.isPackage && dirSize == nil { Text("Paket").foregroundStyle(secondaryColor) }
+        else if item.isDir {
             switch dirSize {
             case .some(-1): ProgressView().controlSize(.mini)
             case .some(let s): Text(Fmt.bytes(s)).foregroundStyle(primaryColor)
@@ -585,7 +845,11 @@ struct RowView: View {
         } else { Text(Fmt.bytes(item.size)).foregroundStyle(primaryColor) }
     }
 
-    private var nameColor: Color { highlighted ? .white : (isMarked ? .red : .primary) }
+    private var nameColor: Color {
+        if highlighted { return .white }
+        if isMarked { return .red }
+        return git?.color ?? .primary
+    }
     private var primaryColor: Color { highlighted ? .white : .primary }
     private var secondaryColor: Color { highlighted ? .white.opacity(0.85) : .secondary }
 

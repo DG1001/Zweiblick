@@ -1,0 +1,157 @@
+import XCTest
+@testable import MacCommander
+
+final class FeatureTests: XCTestCase {
+    var dir: URL!
+    let fm = FileManager.default
+
+    override func setUpWithError() throws {
+        dir = fm.temporaryDirectory.appendingPathComponent("mc-feat-\(UUID().uuidString)").resolvingSymlinksInPath()
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+    }
+    override func tearDownWithError() throws { try? fm.removeItem(at: dir) }
+
+    @discardableResult
+    func write(_ path: String, _ s: String) throws -> URL {
+        let u = dir.appendingPathComponent(path)
+        try fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try s.write(to: u, atomically: true, encoding: .utf8)
+        return u
+    }
+
+    @MainActor
+    func testQuickFilterAndAttributes() throws {
+        try write("Bericht.pdf", "x"); try write("bild.jpg", "x"); try write("notiz.txt", "x")
+        chmod(dir.appendingPathComponent("notiz.txt").path, 0o640)
+        let pane = Pane(index: 5, url: dir)
+        pane.filter = "b"
+        XCTAssertEqual(pane.items.filter { !$0.isParent }.map(\.name), ["bild.jpg", "Bericht.pdf"].sorted { $0.localizedStandardCompare($1) == .orderedAscending })
+        XCTAssertEqual(pane.current?.isParent, false)          // Cursor auf dem ersten Treffer
+        pane.filter = "*.txt"
+        XCTAssertEqual(pane.items.filter { !$0.isParent }.map(\.name), ["notiz.txt"])
+        XCTAssertEqual(pane.current?.permissions, "-rw-r-----")
+        pane.filter = nil
+        XCTAssertEqual(pane.items.filter { !$0.isParent }.count, 3)
+        XCTAssertNotNil(pane.items.first { $0.name == "bild.jpg" }?.created)
+        for k in ["tabs5", "tab5", "pane5"] { UserDefaults.standard.removeObject(forKey: k) }
+    }
+
+    @MainActor
+    func testUndo() throws {
+        let app = AppModel()
+        // Papierkorb
+        let a = try write("a.txt", "A")
+        var res: NSURL?
+        try fm.trashItem(at: a, resultingItemURL: &res)
+        app.record("Löschen", [.trashed(original: a, trash: res! as URL)])
+        app.undo()
+        XCTAssertEqual(try String(contentsOf: a, encoding: .utf8), "A")
+        // Verschieben + Anlegen
+        let b = dir.appendingPathComponent("b.txt")
+        try fm.moveItem(at: a, to: b)
+        let c = try write("c.txt", "C")
+        app.record("Mix", [.moved(from: a, to: b), .created(c)])
+        app.undo()
+        XCTAssertTrue(fm.fileExists(atPath: a.path))
+        XCTAssertFalse(fm.fileExists(atPath: b.path))
+        XCTAssertFalse(fm.fileExists(atPath: c.path))            // liegt im Papierkorb
+        // Mehrfach-Umbenennen mit Tausch
+        let x = try write("x", "X"), y = try write("y", "Y")
+        let plan = [RenameEntry(url: x, newName: "y"), RenameEntry(url: y, newName: "x")]
+        try MultiRename.apply(plan)
+        app.record("Tausch", [.renamed([RenameEntry(url: y, newName: "x"), RenameEntry(url: x, newName: "y")])])
+        app.undo()
+        XCTAssertEqual(try String(contentsOf: x, encoding: .utf8), "X")
+        XCTAssertNil(app.undoTitle)
+    }
+
+    func testChecksum() throws {
+        let u = try write("h.txt", "hallo")
+        XCTAssertEqual(try Checksum.compute(u, .md5), "598d4c200461b81522a3328565c25f7c")
+        XCTAssertEqual(try Checksum.compute(u, .sha256), "d3751d33f9cd5049c4af2b462735457e4d3baf130bcbb87f389e349fbaeb20b9")
+    }
+
+    func testGitStatus() throws {
+        func git(_ args: String...) throws {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            p.arguments = ["-C", dir.path, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"] + args
+            p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+            try p.run(); p.waitUntilExit()
+        }
+        try XCTSkipUnless(Git.available)
+        try git("init", "-q", "-b", "haupt")
+        try write("fest.txt", "1"); try write("sub/inner.txt", "1")
+        try git("add", "."); try git("commit", "-q", "-m", "x")
+        try write("fest.txt", "2"); try write("neu/a.txt", "n"); try write("sub/inner.txt", "2"); try write("sub/plus.txt", "+")
+        let r = try XCTUnwrap(Git.info(for: dir, items: [("fest.txt", false), ("neu", true), ("sub", true)]))
+        XCTAssertEqual(r.info.branch, "haupt")
+        XCTAssertEqual(r.states["fest.txt"], .modified)
+        XCTAssertEqual(r.states["neu"], .untracked)
+        XCTAssertEqual(r.states["sub"], .modified)
+        let inner = try XCTUnwrap(Git.info(for: dir.appendingPathComponent("sub"), items: [("inner.txt", false), ("plus.txt", false)]))
+        XCTAssertEqual(inner.states["inner.txt"], .modified)
+        XCTAssertEqual(inner.states["plus.txt"], .untracked)
+        XCTAssertNil(Git.info(for: fm.temporaryDirectory, items: []))
+    }
+
+    func testSFTPListParsing() {
+        let out = """
+        sftp> ls -lan
+        drwxr-xr-x    ? 501      0             288 Dec  9 23:06 .
+        -rw-r--r--    ? 501      0               6 Dec  9 22:39 a b ä.txt
+        lrwxr-xr-x    ? 501      0               3 Jan  2  2024 link
+        drwx------    ? 501      20             64 Mar 15 08:01 Ordner
+        """
+        let e = SFTPConnection.parse(out)
+        XCTAssertEqual(e.map(\.name), ["a b ä.txt", "link", "Ordner"])
+        XCTAssertEqual(e[0].size, 6)
+        XCTAssertEqual(e[0].mode, 0o644)
+        XCTAssertTrue(e[1].isLink)
+        XCTAssertEqual(Calendar.current.component(.year, from: e[1].modified!), 2024)
+        XCTAssertTrue(e[2].isDir)
+        XCTAssertEqual(e[2].mode, 0o700)
+    }
+
+    /// Echter Durchlauf gegen einen lokalen Test-sshd (MC_SSHD_DIR mit userkey; Port 22222)
+    func testSFTPRoundTrip() async throws {
+        guard let sshd = ProcessInfo.processInfo.environment["MC_SSHD_DIR"] else { throw XCTSkip("kein Test-sshd") }
+        let host = RemoteHost(destination: "127.0.0.1", port: 22222, identity: sshd + "/userkey",
+                              options: "-o UserKnownHostsFile=\(sshd)/known_hosts -o StrictHostKeyChecking=accept-new")
+        let c = try await SFTPConnection.connect(host)
+        defer { c.disconnect() }
+        XCTAssertEqual(c.home, NSHomeDirectory())
+        let remoteDir = dir.appendingPathComponent("server").path
+        try fm.createDirectory(atPath: remoteDir, withIntermediateDirectories: true)
+        let local = try write("lokal/Grüße mit Leerzeichen.txt", "hallo")
+        try write("lokal/tief/x.txt", "x")
+        // Hochladen (Datei und Ordner), Liste, Umbenennen
+        try c.upload(local, to: remoteDir + "/Grüße mit Leerzeichen.txt")
+        try c.upload(dir.appendingPathComponent("lokal/tief"), to: remoteDir + "/tief")
+        try c.mkdir(remoteDir + "/Neu Ä")
+        XCTAssertEqual(Set(try c.list(remoteDir).map(\.name)), ["Grüße mit Leerzeichen.txt", "tief", "Neu Ä"])
+        try c.rename(remoteDir + "/Grüße mit Leerzeichen.txt", remoteDir + "/stern*name.txt")
+        XCTAssertTrue(fm.fileExists(atPath: remoteDir + "/stern*name.txt"))
+        // Herunterladen
+        let back = dir.appendingPathComponent("zurück")
+        try c.download(remoteDir + "/tief", to: back)
+        XCTAssertEqual(try String(contentsOf: back.appendingPathComponent("x.txt"), encoding: .utf8), "x")
+        let one = try c.downloadToTemp(remoteDir + "/stern*name.txt")
+        XCTAssertEqual(try String(contentsOf: one, encoding: .utf8), "hallo")
+        // Sonderzeichen im Namen: Platzhalter, Backslash, Anführungszeichen
+        try write("lokal/q?.txt", "q"); try write("lokal/qa.txt", "a")
+        try c.upload(dir.appendingPathComponent("lokal/q?.txt"), to: remoteDir + "/q?.txt")
+        try c.upload(dir.appendingPathComponent("lokal/qa.txt"), to: remoteDir + "/qa.txt")
+        try c.rename(remoteDir + "/qa.txt", remoteDir + "/b\\s \"x\"")
+        try c.remove(remoteDir + "/q?.txt", isDir: false)          // darf nicht auch qa.txt treffen
+        XCTAssertTrue(fm.fileExists(atPath: remoteDir + "/b\\s \"x\""))
+        try c.remove(remoteDir + "/b\\s \"x\"", isDir: false)
+        // Rekursiv löschen
+        try c.remove(remoteDir + "/tief", isDir: true)
+        try c.remove(remoteDir + "/stern*name.txt", isDir: false)
+        XCTAssertEqual(try c.list(remoteDir).map(\.name), ["Neu Ä"])
+        XCTAssertTrue(c.exec("pwd", in: remoteDir).contains("server"))
+        // Fehler kommen als lesbare Meldung
+        XCTAssertThrowsError(try c.list(remoteDir + "/gibtsnicht"))
+    }
+}

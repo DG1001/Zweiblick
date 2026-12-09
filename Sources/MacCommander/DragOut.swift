@@ -38,7 +38,7 @@ final class DragOut: NSObject, NSDraggingSource {
     private func begin(from pane: Pane, index: Int, event: NSEvent, in view: NSView) -> Bool {
         guard pane.items.indices.contains(index) else { return false }
         let item = pane.items[index]
-        guard !item.isParent else { return false }
+        guard !item.isParent, item.url.isFileURL else { return false }   // Serverdateien: F5 lädt herunter
         // Gehört die Zeile zur Markierung, wird die ganze Markierung gezogen
         let urls = pane.marked.contains(item.url) ? pane.items.filter { pane.marked.contains($0.url) }.map(\.url) : [item.url]
         let p = view.convert(event.locationInWindow, from: nil)

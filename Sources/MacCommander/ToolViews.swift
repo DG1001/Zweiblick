@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Tool: String, Identifiable {
-    case search, rename, compare
+    case search, rename, compare, checksum, connect
     var id: String { rawValue }
 }
 
@@ -178,5 +178,200 @@ struct CompareView: View {
         } catch is CancellationError { return }
         catch { problem = error.localizedDescription }
         running = false
+    }
+}
+
+// MARK: - Prüfsummen
+
+import CryptoKit
+
+enum HashAlgo: String, CaseIterable, Identifiable {
+    case sha256 = "SHA-256", sha1 = "SHA-1", md5 = "MD5"
+    var id: String { rawValue }
+    /// Länge der Hex-Darstellung – zum Erkennen einer eingefügten Prüfsumme
+    var hexLength: Int { switch self { case .sha256: 64; case .sha1: 40; case .md5: 32 } }
+}
+
+enum Checksum {
+    static func compute(_ url: URL, _ algo: HashAlgo) throws -> String {
+        let h = try FileHandle(forReadingFrom: url)
+        defer { try? h.close() }
+        func feed<H: HashFunction>(_ hasher: inout H) throws {
+            while let d = try h.read(upToCount: 1 << 20), !d.isEmpty { hasher.update(data: d) }
+        }
+        switch algo {
+        case .sha256: var x = SHA256(); try feed(&x); return hex(x.finalize())
+        case .sha1: var x = Insecure.SHA1(); try feed(&x); return hex(x.finalize())
+        case .md5: var x = Insecure.MD5(); try feed(&x); return hex(x.finalize())
+        }
+    }
+    static func hex<D: Sequence>(_ d: D) -> String where D.Element == UInt8 { d.map { String(format: "%02x", $0) }.joined() }
+}
+
+struct ChecksumView: View {
+    @EnvironmentObject var app: AppModel
+    let urls: [URL]
+    @State private var algo = HashAlgo.sha256
+    @State private var results: [URL: String] = [:]
+    @State private var expected = ""
+
+    private var wanted: String { expected.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Prüfsummen (\(urls.count))").font(.headline)
+                Spacer()
+                Picker("", selection: $algo) { ForEach(HashAlgo.allCases) { Text($0.rawValue).tag($0) } }
+                    .pickerStyle(.segmented).fixedSize()
+            }
+            List(urls, id: \.self) { u in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text(u.lastPathComponent).fontWeight(.semibold).lineLimit(1)
+                        Spacer()
+                        if !wanted.isEmpty, results[u] == wanted {
+                            Label("stimmt überein", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                        }
+                    }
+                    Text(results[u] ?? "wird berechnet …")
+                        .font(.system(size: 11, design: .monospaced)).textSelection(.enabled)
+                        .foregroundStyle(results[u] == nil ? Color.secondary : Color.primary)
+                }.padding(.vertical, 2)
+            }
+            TextField("Erwartete Prüfsumme hier einfügen, um zu vergleichen", text: $expected)
+                .textFieldStyle(.roundedBorder).font(.system(size: 12, design: .monospaced))
+            if !wanted.isEmpty, results.count == urls.count {
+                let hit = results.values.contains(wanted)
+                Label(hit ? "Übereinstimmung gefunden" : "Keine Datei hat diese Prüfsumme",
+                      systemImage: hit ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                    .foregroundStyle(hit ? .green : .red)
+            }
+            HStack {
+                Button("Schließen") { app.tool = nil }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("Kopieren") {
+                    let text = urls.compactMap { u in results[u].map { "\($0)  \(u.lastPathComponent)" } }.joined(separator: "\n")
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                }
+                .disabled(results.count < urls.count)
+            }
+        }
+        .padding().frame(width: 640, height: 420)
+        .onAppear {
+            // Liegt eine Prüfsumme in der Zwischenablage, gleich vergleichen
+            let clip = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if clip.allSatisfy(\.isHexDigit), let a = HashAlgo.allCases.first(where: { $0.hexLength == clip.count }) {
+                algo = a; expected = clip
+            }
+        }
+        .task(id: algo) {
+            results = [:]
+            let a = algo
+            for u in urls {
+                let r = await Task.detached { (try? Checksum.compute(u, a)) ?? "Datei nicht lesbar" }.value
+                if Task.isCancelled { return }
+                results[u] = r
+            }
+        }
+    }
+}
+
+// MARK: - Mit Server verbinden
+
+struct ConnectView: View {
+    @EnvironmentObject var app: AppModel
+    let target: Pane
+    @State private var host = RemoteHost(destination: "")
+    @State private var port = ""
+    @State private var connecting = false
+    @State private var problem: String?
+    private let configHosts = RemoteHost.configHosts()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Mit SFTP-Server verbinden", systemImage: "network").font(.headline)
+            Text("Die Anmeldung läuft über dein ssh: ~/.ssh/config, Schlüssel und ssh-agent. Passwörter fragt ein Dialog ab – MacCommander speichert sie nicht.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
+                GridRow {
+                    Text("Server")
+                    TextField("benutzer@server oder Alias aus ~/.ssh/config", text: $host.destination)
+                }
+                GridRow { Text("Port"); TextField("22", text: $port).frame(width: 80) }
+                GridRow { Text("Ordner"); TextField("optional, z. B. /var/www", text: optional(\.path)) }
+                GridRow {
+                    Text("Schlüssel")
+                    HStack {
+                        TextField("optional, z. B. ~/.ssh/id_ed25519", text: optional(\.identity))
+                        Button("Wählen …") { pickKey() }
+                    }
+                }
+                GridRow { Text("ssh-Optionen"); TextField("optional, z. B. -o ProxyJump=bastion", text: optional(\.options)) }
+            }
+            if !app.recentHosts.isEmpty || !configHosts.isEmpty {
+                Text("Schnellauswahl").font(.subheadline.bold())
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack {
+                        ForEach(app.recentHosts) { h in
+                            Button { fill(h) } label: { Label(h.title + (h.path.map { " " + $0 } ?? ""), systemImage: "clock") }
+                        }
+                        ForEach(configHosts, id: \.self) { name in
+                            Button { fill(RemoteHost(destination: name)) } label: { Label(name, systemImage: "server.rack") }
+                        }
+                    }
+                }
+            }
+            if let problem {
+                Text(problem).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            HStack {
+                Button("Abbrechen") { app.tool = nil }.keyboardShortcut(.cancelAction)
+                Spacer()
+                if connecting { ProgressView().controlSize(.small); Text("Verbinde …").foregroundStyle(.secondary) }
+                Button("Verbinden") { connect() }.keyboardShortcut(.defaultAction).disabled(!valid || connecting)
+            }
+        }
+        .textFieldStyle(.roundedBorder)
+        .padding().frame(width: 560, height: 430)
+    }
+
+    private var destination: String { host.destination.trimmingCharacters(in: .whitespaces) }
+    /// Kein führendes „-“ (wäre eine ssh-Option) und keine Leerzeichen
+    private var valid: Bool { !destination.isEmpty && !destination.hasPrefix("-") && !destination.contains(" ") }
+
+    private func optional(_ key: WritableKeyPath<RemoteHost, String?>) -> Binding<String> {
+        Binding(get: { host[keyPath: key] ?? "" }, set: { host[keyPath: key] = $0.isEmpty ? nil : $0 })
+    }
+
+    private func fill(_ h: RemoteHost) {
+        host = h
+        port = h.port.map(String.init) ?? ""
+        problem = nil
+    }
+
+    private func pickKey() {
+        let panel = NSOpenPanel()
+        panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ssh")
+        panel.showsHiddenFiles = true
+        if panel.runModal() == .OK, let u = panel.url { host.identity = u.path }
+    }
+
+    private func connect() {
+        var h = host
+        h.destination = destination
+        h.port = Int(port.trimmingCharacters(in: .whitespaces))
+        connecting = true
+        problem = nil
+        Task {
+            do {
+                try await app.connect(h, into: target)
+                app.tool = nil
+            } catch { problem = error.localizedDescription }
+            connecting = false
+        }
     }
 }

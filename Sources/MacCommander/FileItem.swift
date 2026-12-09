@@ -12,6 +12,19 @@ struct FileItem: Identifiable, Hashable {
     let isParent: Bool
     var isSymlink = false
     var isHidden = false
+    var created: Date? = nil
+    /// POSIX-Rechte (0 = unbekannt)
+    var mode: UInt16 = 0
+    var tags: [String] = []
+
+    /// „drwxr-xr-x“
+    var permissions: String {
+        guard mode != 0 else { return "" }
+        let letters = Array("rwxrwxrwx")
+        var s = isSymlink ? "l" : (isDir ? "d" : "-")
+        for i in 0..<9 { s.append(mode & (1 << (8 - i)) != 0 ? letters[i] : "-") }
+        return s
+    }
 
     var id: URL { isParent ? url.appendingPathComponent("..") : url }
     var ext: String { url.pathExtension.lowercased() }
@@ -19,7 +32,58 @@ struct FileItem: Identifiable, Hashable {
     var isEnterable: Bool { isParent || (isDir && !isPackage) }
 }
 
-enum SortKey: String { case name, ext, size, date }
+enum SortKey: String { case name, ext, size, date, created }
+
+/// Spalten rechts vom Namen – Breite und Auswahl sind einstellbar
+enum Column: String, CaseIterable, Identifiable, Codable {
+    case ext, size, date, created, perms, git
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .ext: "Typ"
+        case .size: "Größe"
+        case .date: "Geändert"
+        case .created: "Erstellt"
+        case .perms: "Rechte"
+        case .git: "Git"
+        }
+    }
+    var defaultWidth: CGFloat {
+        switch self {
+        case .ext: 44
+        case .size: 78
+        case .date, .created: 104
+        case .perms: 82
+        case .git: 30
+        }
+    }
+    var sortKey: SortKey? {
+        switch self {
+        case .ext: .ext
+        case .size: .size
+        case .date: .date
+        case .created: .created
+        case .perms, .git: nil
+        }
+    }
+    var trailing: Bool { self == .size || self == .date || self == .created }
+    static let defaults: [Column] = [.ext, .size, .date, .git]
+}
+
+/// Finder-Tags: Farben der Standard-Tags
+@MainActor
+enum Tags {
+    /// Reihenfolge wie im Finder-Menü: Rot, Orange, Gelb, Grün, Blau, Lila, Grau (Indizes in fileLabels)
+    static let menuOrder = [6, 7, 5, 2, 4, 3, 1]
+    static var names: [String] { NSWorkspace.shared.fileLabels }
+    static func color(for tag: String) -> NSColor? {
+        guard let i = names.firstIndex(of: tag), i > 0, i < NSWorkspace.shared.fileLabelColors.count else { return nil }
+        return NSWorkspace.shared.fileLabelColors[i]
+    }
+    static func set(_ tags: [String], on url: URL) throws {
+        try (url as NSURL).setResourceValue(tags as NSArray, forKey: .tagNamesKey)
+    }
+}
 
 enum Fmt {
     static let date: DateFormatter = {
