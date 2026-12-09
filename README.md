@@ -22,6 +22,12 @@ Für `/Library` etc. unter Systemeinstellungen → Datenschutz → „Vollständ
 | Buchstaben tippen | Schnellsuche |
 | ⌘← / ⌘→ | anderes Panel auf diesen Ordner setzen |
 | ⌘⇧. | versteckte Dateien |
+| ⌘T / ⌘W | neuer Tab / Tab schließen (je Panel) |
+| ⌃Tab / ⌃⇧Tab | nächster / voriger Tab |
+| ⌥F7 oder ⌘F | Suchen (Name mit `*` `?`, mehrere mit `;`, optional Inhalt) |
+| ⌃M | Mehrfach umbenennen (`[N]` Name, `[E]` Erweiterung, `[C]` Zähler, Suchen/Ersetzen) |
+| ⇧F2 | Ordner vergleichen und Unterschiede markieren |
+| Enter auf zip, tar(.gz/.bz2/.xz), 7z, jar | Archiv wie einen Ordner öffnen (nur lesen; F5 kopiert heraus) |
 | ⌘J | Befehlszeile (`cd`, beliebige Shell-Befehle im aktiven Ordner) |
 
 Auf Mac-Tastaturen ggf. `fn` mit F-Taste drücken – oder die Buttons unten bzw. ⌘2…⌘8 (Menü „Befehle“) nutzen.

@@ -10,6 +10,8 @@ final class AppModel: ObservableObject {
     @Published var showOutput = false
     @Published var command = ""
     @Published var focusCommand = false
+    @Published var tool: Tool?
+    private(set) var renameSources: [URL] = []
     @Published var volumes: [(name: String, url: URL)] = []
 
     private var monitor: Any?
@@ -22,11 +24,16 @@ final class AppModel: ObservableObject {
         let home = fm.homeDirectoryForCurrentUser
         func start(_ i: Int, _ fallback: URL) -> URL {
             if let p = UserDefaults.standard.string(forKey: "pane\(i)"),
-               fm.fileExists(atPath: p) { return URL(fileURLWithPath: p) }
+               FileManager.default.fileExists(atPath: p) { return URL(fileURLWithPath: p) }
             return fallback
         }
         panes = [Pane(index: 0, url: start(0, home)),
                  Pane(index: 1, url: start(1, home.appendingPathComponent("Downloads")))]
+        for pane in panes {
+            let paths = UserDefaults.standard.stringArray(forKey: "tabs\(pane.index)") ?? []
+            pane.restoreTabs(paths.map { URL(fileURLWithPath: $0) },
+                             index: UserDefaults.standard.integer(forKey: "tab\(pane.index)"))
+        }
         refreshVolumes()
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
                                                object: nil, queue: .main) { [weak self] _ in
@@ -65,13 +72,22 @@ final class AppModel: ObservableObject {
     }
 
     private func handleKey(_ e: NSEvent) -> Bool {
-        guard NSApp.modalWindow == nil, NSApp.keyWindow != nil else { return false }
-        if NSApp.keyWindow?.firstResponder is NSText { return false }   // Eingabefeld hat Vorrang
+        guard NSApp.modalWindow == nil, tool == nil, let window = e.window,
+              window.sheetParent == nil, window.attachedSheet == nil else { return false }
+        if window.firstResponder is NSText { return false }   // Eingabefeld hat Vorrang
         let f = e.modifierFlags.intersection([.shift, .control, .option, .command])
-        let cmd = f.contains(.command), shift = f.contains(.shift), opt = f.contains(.option)
+        let cmd = f.contains(.command), shift = f.contains(.shift)
         let plain = f.isEmpty
 
+        let ctrl = f.contains(.control)
         switch e.keyCode {
+        case 48 where ctrl: cur.cycleTab(shift ? -1 : 1); return true  // ⌃Tab
+        case 17 where f == .command: cur.newTab(); return true         // ⌘T
+        case 13 where f == .command && cur.tabs.count > 1: cur.closeTab(cur.tabIndex); return true  // ⌘W
+        case 98 where f == .option: openSearch(); return true          // ⌥F7
+        case 3 where f == .command: openSearch(); return true          // ⌘F
+        case 46 where f == .control: openRename(); return true         // ⌃M
+        case 120 where f == .shift: openCompare(); return true         // ⇧F2
         case 48: active = 1 - active; return true                      // Tab: Panel wechseln
         case 126 where plain || shift: cur.move(-1, extendMark: shift); return true
         case 125 where plain || shift: cur.move(1, extendMark: shift); return true
@@ -102,12 +118,59 @@ final class AppModel: ObservableObject {
         case 100 where plain: trash(); return true                     // F8
         default: break
         }
-        _ = opt
         if (plain || shift), let ch = e.characters, ch.unicodeScalars.count == 1,
            let sc = ch.unicodeScalars.first,
            CharacterSet.alphanumerics.contains(sc) || "._-".unicodeScalars.contains(sc) {
             cur.quickSearch(ch); return true
         }
+        return false
+    }
+
+    // MARK: Werkzeuge
+
+    func openSearch() { if tool == nil { tool = .search } }
+    func openCompare() { if tool == nil { tool = .compare } }
+    func openRename() {
+        guard tool == nil, writable(cur) else { return }
+        renameSources = cur.targets()
+        if !renameSources.isEmpty { tool = .rename }
+    }
+
+    func reveal(_ url: URL) {
+        tool = nil
+        if url.lastPathComponent.hasPrefix(".") && !cur.showHidden { cur.showHidden = true }
+        cur.navigate(to: url.deletingLastPathComponent(), select: url.lastPathComponent)
+        cur.reload(select: url.lastPathComponent)
+    }
+
+    func applyRename(_ urls: [URL], rules: RenameRules) {
+        let plan = MultiRename.plan(urls, rules: rules)   // unmittelbar vor dem Ausführen neu prüfen
+        tool = nil
+        guard !plan.contains(where: { $0.problem != nil }) else {
+            return Dialogs.error("Umbenennen nicht möglich", "Der Ordnerinhalt hat sich geändert.")
+        }
+        do {
+            try MultiRename.apply(plan)
+            status = "\(plan.filter(\.changed).count) Objekte umbenannt"
+        } catch { Dialogs.error("Umbenennen fehlgeschlagen", error.localizedDescription) }
+        cur.marked = []
+        reloadAll()
+    }
+
+    func mark(_ diffs: [DirDiff]) {
+        tool = nil
+        for pane in panes {
+            let names = Compare.marks(diffs, left: pane.index == 0)
+            pane.marked = Set(pane.items.filter { !$0.isParent && names.contains($0.name) }.map(\.url))
+        }
+        status = "\(diffs.count) Unterschiede"
+    }
+
+    /// Archive sind nur lesbar
+    private func writable(_ pane: Pane) -> Bool {
+        if !pane.isArchive { return true }
+        status = "Archive sind nur lesbar – Dateien lassen sich mit F5 herauskopieren."
+        NSSound.beep()
         return false
     }
 
@@ -142,13 +205,14 @@ final class AppModel: ObservableObject {
     }
 
     func edit() {
+        if cur.isArchive { status = "Hinweis: Änderungen an Dateien aus Archiven werden nicht zurückgeschrieben." }
         guard let c = cur.current, !c.isParent, !c.isDir else { return }
         NSWorkspace.shared.open([c.url], withApplicationAt: URL(fileURLWithPath: "/System/Applications/TextEdit.app"),
                                 configuration: NSWorkspace.OpenConfiguration())
     }
 
     func rename() {
-        guard let c = cur.current, !c.isParent else { return }
+        guard tool == nil, writable(cur), let c = cur.current, !c.isParent else { return }
         guard let new = Dialogs.prompt("Umbenennen", initial: c.name, ok: "Umbenennen"), new != c.name else { return }
         do {
             try fm.moveItem(at: c.url, to: c.url.deletingLastPathComponent().appendingPathComponent(new))
@@ -157,6 +221,7 @@ final class AppModel: ObservableObject {
     }
 
     func makeFolder() {
+        guard tool == nil, writable(cur) else { return }
         guard let name = Dialogs.prompt("Neuer Ordner", "in \(cur.url.path)", initial: "Neuer Ordner", ok: "Anlegen") else { return }
         do {
             try fm.createDirectory(at: cur.url.appendingPathComponent(name), withIntermediateDirectories: false)
@@ -165,6 +230,7 @@ final class AppModel: ObservableObject {
     }
 
     func trash() {
+        guard tool == nil, writable(cur) else { return }
         let src = cur.targets()
         guard !src.isEmpty else { return }
         let what = src.count == 1 ? "„\(src[0].lastPathComponent)“" : "\(src.count) Objekte"
@@ -181,6 +247,7 @@ final class AppModel: ObservableObject {
     }
 
     func transfer(move: Bool) {
+        guard tool == nil, writable(other), !move || writable(cur) else { return }
         let src = cur.targets()
         guard !src.isEmpty else { return }
         let dst = other.url
@@ -206,11 +273,20 @@ final class AppModel: ObservableObject {
         for (i, s) in src.enumerated() {
             status = "\(move ? "Verschiebe" : "Kopiere") \(i + 1)/\(src.count): \(s.lastPathComponent)"
             var d = dst.appendingPathComponent(s.lastPathComponent)
-            let same = d.standardizedFileURL.path == s.standardizedFileURL.path
-            if d.path.hasPrefix(s.path + "/") || (same && move) {
+            // echte Pfade vergleichen, sonst täuschen symbolische Links
+            func real(_ u: URL) -> String {
+                u.deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent(u.lastPathComponent).path
+            }
+            let (rs, rd) = (real(s), real(d))
+            let same = rs == rd
+            if rd.hasPrefix(rs + "/") || (same && move) {
                 errors.append("\(s.lastPathComponent): Ziel liegt in der Quelle oder ist identisch"); continue
             }
+            // Ersetzen darf nie einen Ordner wegräumen, der die Quelle selbst enthält
             var replace = false
+            if !same && rs.hasPrefix(rd + "/") {
+                errors.append("\(s.lastPathComponent): Die Quelle liegt im Ziel, das ersetzt würde"); continue
+            }
             if same { d = uniqueURL(d) }
             else if fm.fileExists(atPath: d.path) {
                 var choice = policy

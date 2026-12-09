@@ -14,7 +14,7 @@ struct ContentView: View {
             if app.showOutput { OutputView() }
             Divider()
             HStack(spacing: 6) {
-                Text("\(app.cur.url.lastPathComponent) $").font(.system(size: 12, design: .monospaced))
+                Text("\((app.cur.displayPath as NSString).lastPathComponent) $").lineLimit(1).font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(.secondary)
                 TextField("Befehl ausführen …  (cd, ls, git …)", text: $app.command)
                     .textFieldStyle(.plain).font(.system(size: 12, design: .monospaced))
@@ -28,7 +28,20 @@ struct ContentView: View {
             FKeyBar()
         }
         .frame(minWidth: 900, minHeight: 520)
-        .onAppear { app.installKeyMonitor() }
+        .sheet(item: $app.tool) { tool in
+            Group {
+                switch tool {
+                case .search: SearchView(root: app.cur.url, includeHidden: app.cur.showHidden)
+                case .rename: RenameView(urls: app.renameSources)
+                case .compare: CompareView(left: app.panes[0].url, right: app.panes[1].url, includeHidden: app.cur.showHidden)
+                }
+            }.environmentObject(app)
+        }
+        .onAppear {
+            app.installKeyMonitor()
+            // sonst startet der Cursor im Pfadfeld und die Tasten wirken nicht
+            DispatchQueue.main.async { NSApp.windows.first?.makeFirstResponder(nil) }
+        }
         .onChange(of: app.focusCommand) { _, v in if v { cmdFocused = true; app.focusCommand = false } }
     }
 }
@@ -86,10 +99,14 @@ struct PaneView: View {
     var body: some View {
         VStack(spacing: 0) {
             shortcuts
+            if pane.tabs.count > 1 { tabBar }
             TextField("Pfad", text: $pathText)
                 .textFieldStyle(.roundedBorder).font(.system(size: 12))
                 .padding(.horizontal, 6).padding(.bottom, 4)
-                .onSubmit { app.go(pane, to: pathText); pathText = pane.url.path }
+                .onSubmit {
+                    if pathText != pane.displayPath { app.go(pane, to: pathText) }
+                    pathText = pane.displayPath
+                }
             header
             Divider()
             ScrollViewReader { proxy in
@@ -102,6 +119,7 @@ struct PaneView: View {
                                 .contentShape(Rectangle())
                                 .onTapGesture(count: 2) { pane.cursor = i; pane.open() }
                                 .onTapGesture {
+                                    NSApp.keyWindow?.makeFirstResponder(nil)   // Tastatur zurück an die Liste
                                     app.active = pane.index
                                     pane.cursor = i
                                     if NSEvent.modifierFlags.contains(.command) { pane.toggleMark(item) }
@@ -122,8 +140,27 @@ struct PaneView: View {
         }
         .overlay(Rectangle().stroke(isActive ? Color.accentColor : .clear, lineWidth: 2))
         .simultaneousGesture(TapGesture().onEnded { app.active = pane.index })
-        .onAppear { pathText = pane.url.path }
-        .onChange(of: pane.url) { _, u in pathText = u.path }
+        .onAppear { pathText = pane.displayPath }
+        .onChange(of: pane.url) { _, _ in pathText = pane.displayPath }
+    }
+
+    private var tabBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 2) {
+                ForEach(Array(pane.tabs.enumerated()), id: \.offset) { i, t in
+                    HStack(spacing: 4) {
+                        Button(i == pane.tabIndex ? PaneTab(url: pane.url).title : t.title) {
+                            app.active = pane.index; pane.selectTab(i)
+                        }
+                        Button { pane.closeTab(i) } label: { Image(systemName: "xmark").font(.system(size: 8)) }
+                    }
+                    .buttonStyle(.plain).font(.system(size: 11))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(i == pane.tabIndex ? Color.accentColor.opacity(0.25) : Color.gray.opacity(0.15),
+                                in: RoundedRectangle(cornerRadius: 5))
+                }
+            }.padding(.horizontal, 6)
+        }.padding(.bottom, 4)
     }
 
     private var shortcuts: some View {
@@ -151,7 +188,7 @@ struct PaneView: View {
 
     private var header: some View {
         HStack(spacing: 6) {
-            Color.clear.frame(width: 16)
+            Color.clear.frame(width: 16, height: 1)
             col("Name", .name).frame(maxWidth: .infinity, alignment: .leading)
             col("Größe", .size).frame(width: 80, alignment: .trailing)
             col("Geändert", .date).frame(width: 110, alignment: .trailing)
