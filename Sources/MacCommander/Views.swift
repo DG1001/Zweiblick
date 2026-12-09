@@ -462,6 +462,13 @@ struct ColumnResizer: View {
 struct PreviewPane: View {
     @EnvironmentObject var app: AppModel
     @ObservedObject var pane: Pane
+    /// Markdown formatiert oder als Text – bleibt zwischen Programmstarts erhalten
+    @AppStorage("markdownFormatted") private var formatted = true
+
+    private var isMarkdown: Bool {
+        guard let c = pane.current, !c.isParent, !c.isDir, c.url.isFileURL else { return false }
+        return Markdown.isMarkdown(c.url)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -469,6 +476,14 @@ struct PreviewPane: View {
                 Image(systemName: "eye").foregroundStyle(.tint)
                 Text("Vorschau").font(.system(size: 12, weight: .semibold))
                 Spacer()
+                if isMarkdown {
+                    Picker("", selection: $formatted) {
+                        Text("Formatiert").tag(true)
+                        Text("Text").tag(false)
+                    }
+                    .pickerStyle(.segmented).controlSize(.small).fixedSize()
+                    .help("Markdown formatiert oder als reinen Text zeigen")
+                }
                 Button { app.toggleQuickView() } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.plain).foregroundStyle(.secondary).help("Vorschau schließen (⌃Q)")
             }
@@ -478,7 +493,11 @@ struct PreviewPane: View {
                 info(item)
                 Divider()
                 if item.url.isFileURL {
-                    QuickLookView(url: item.url).id(item.url)
+                    if isMarkdown && formatted {
+                        MarkdownView(url: item.url).id(item.url)
+                    } else {
+                        QuickLookView(url: item.url).id(item.url)
+                    }
                 } else {
                     placeholder("Serverdateien zeigt F3 nach dem Laden", icon: "network")
                 }

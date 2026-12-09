@@ -155,3 +155,38 @@ final class FeatureTests: XCTestCase {
         XCTAssertThrowsError(try c.list(remoteDir + "/gibtsnicht"))
     }
 }
+
+final class MarkdownTests: XCTestCase {
+    func testMarkdownToHTML() {
+        let md = """
+        # Titel
+
+        Absatz mit **fett**, *kursiv*, `code` und [Link](https://example.com) <script>x</script>.
+
+        - eins
+        - zwei
+
+        | Taste | Aktion |
+        |---|:---:|
+        | F5 | Kopieren |
+
+        ```swift
+        let a = 1 < 2
+        ```
+
+        > Zitat
+        """
+        let h = Markdown.html(md, baseURL: nil)
+        XCTAssertTrue(h.contains("<h1>Titel</h1>"))
+        XCTAssertTrue(h.contains("<strong>fett</strong>"))
+        XCTAssertTrue(h.contains("<em>kursiv</em>"))
+        XCTAssertTrue(h.contains("<code>code</code>"))
+        XCTAssertTrue(h.contains("<a href=\"https://example.com\">Link</a>"))
+        XCTAssertFalse(h.contains("<script>"))                       // rohes HTML wird nie übernommen
+        XCTAssertTrue(h.contains("<ul>") && h.contains("<li>"))
+        XCTAssertTrue(h.contains("<th>Taste</th>"))
+        XCTAssertTrue(h.contains("<td style=\"text-align:center\">Kopieren</td>"))
+        XCTAssertTrue(h.contains("let a = 1 &lt; 2"))
+        XCTAssertTrue(h.contains("<blockquote>"))
+    }
+}
