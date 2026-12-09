@@ -221,7 +221,12 @@ struct PaneView: View {
                             .id(item.id)
                             .contentShape(Rectangle())
                             .onTapGesture { click(i, item) }
-                            .onDrag { item.isParent ? NSItemProvider() : NSItemProvider(object: item.url as NSURL) }
+                            .onHover { inside in   // Ziehen übernimmt DragOut (AppKit)
+                                if inside { DragOut.shared.hovered = (pane, i) }
+                                else if DragOut.shared.hovered?.pane === pane && DragOut.shared.hovered?.index == i {
+                                    DragOut.shared.hovered = nil
+                                }
+                            }
                             .contextMenu { menu(i, item) }
                     }
                 }

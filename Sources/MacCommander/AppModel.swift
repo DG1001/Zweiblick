@@ -104,6 +104,7 @@ final class AppModel: ObservableObject {
 
     func installKeyMonitor() {
         guard monitors.isEmpty else { return }
+        DragOut.shared.install()
         QuickLook.shared.keyHandler = { [weak self] e in
             guard let self else { return false }
             let h = self.handleKey(e)
