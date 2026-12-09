@@ -2,12 +2,17 @@ import AppKit
 
 @MainActor
 enum Dialogs {
+    /// Esc wird nur bei „Cancel“ automatisch belegt, nicht bei „Abbrechen“
+    private static func addCancel(_ a: NSAlert) {
+        a.addButton(withTitle: "Abbrechen").keyEquivalent = "\u{1b}"
+    }
+
     static func confirm(_ title: String, _ info: String, ok: String) -> Bool {
         let a = NSAlert()
         a.messageText = title
         a.informativeText = info
         a.addButton(withTitle: ok)
-        a.addButton(withTitle: "Abbrechen")
+        addCancel(a)
         return a.runModal() == .alertFirstButtonReturn
     }
 
@@ -19,7 +24,7 @@ enum Dialogs {
         field.stringValue = initial
         a.accessoryView = field
         a.addButton(withTitle: ok)
-        a.addButton(withTitle: "Abbrechen")
+        addCancel(a)
         a.window.initialFirstResponder = field
         guard a.runModal() == .alertFirstButtonReturn else { return nil }
         let s = field.stringValue.trimmingCharacters(in: .whitespaces)
@@ -44,7 +49,7 @@ enum Dialogs {
         a.addButton(withTitle: "Ersetzen")
         a.addButton(withTitle: "Überspringen")
         a.addButton(withTitle: "Beide behalten")
-        a.addButton(withTitle: "Abbrechen")
+        addCancel(a)
         a.showsSuppressionButton = true
         a.suppressionButton?.title = "Für alle weiteren übernehmen"
         let all = { a.suppressionButton?.state == .on }
