@@ -1,5 +1,15 @@
 import AppKit
 
+/// Textfeld, das beim Fokussieren nur einen Teil markiert (statt alles)
+final class BaseNameField: NSTextField {
+    var selectLength: Int?
+    override func becomeFirstResponder() -> Bool {
+        let ok = super.becomeFirstResponder()
+        if ok, let n = selectLength { currentEditor()?.selectedRange = NSRange(location: 0, length: n) }
+        return ok
+    }
+}
+
 @MainActor
 enum Dialogs {
     /// Esc wird nur bei „Cancel“ automatisch belegt, nicht bei „Abbrechen“
@@ -16,16 +26,20 @@ enum Dialogs {
         return a.runModal() == .alertFirstButtonReturn
     }
 
-    static func prompt(_ title: String, _ info: String = "", initial: String, ok: String = "OK") -> String? {
+    static func prompt(_ title: String, _ info: String = "", initial: String, ok: String = "OK",
+                       selectBaseName: Bool = false) -> String? {
         let a = NSAlert()
         a.messageText = title
         a.informativeText = info
-        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        let field = BaseNameField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
         field.stringValue = initial
         a.accessoryView = field
         a.addButton(withTitle: ok)
         addCancel(a)
         a.window.initialFirstResponder = field
+        if selectBaseName {   // wie im Finder: nur den Namen ohne Endung markieren
+            field.selectLength = ((initial as NSString).deletingPathExtension as NSString).length
+        }
         guard a.runModal() == .alertFirstButtonReturn else { return nil }
         let s = field.stringValue.trimmingCharacters(in: .whitespaces)
         return s.isEmpty ? nil : s

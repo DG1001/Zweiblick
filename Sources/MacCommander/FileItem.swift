@@ -10,6 +10,8 @@ struct FileItem: Identifiable, Hashable {
     let size: Int64
     let modified: Date?
     let isParent: Bool
+    var isSymlink = false
+    var isHidden = false
 
     var id: URL { isParent ? url.appendingPathComponent("..") : url }
     var ext: String { url.pathExtension.lowercased() }
@@ -23,9 +25,10 @@ enum Fmt {
     static let date: DateFormatter = {
         let f = DateFormatter(); f.dateFormat = "dd.MM.yy HH:mm"; return f
     }()
-    static func bytes(_ n: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: n, countStyle: .file)
-    }
+    private static let byteFormatter: ByteCountFormatter = {
+        let f = ByteCountFormatter(); f.countStyle = .file; f.allowsNonnumericFormatting = false; return f
+    }()
+    static func bytes(_ n: Int64) -> String { byteFormatter.string(fromByteCount: n) }
 }
 
 @MainActor
@@ -46,5 +49,18 @@ enum IconCache {
     private static func cached(_ key: String, _ make: () -> NSImage) -> NSImage {
         if let i = cache[key] { return i }
         let i = make(); cache[key] = i; return i
+    }
+}
+
+/// Programme zum Öffnen, je Dateiendung zwischengespeichert
+@MainActor
+enum AppsCache {
+    private static var cache: [String: [URL]] = [:]
+    static func apps(for url: URL) -> [URL] {
+        let key = url.pathExtension.lowercased()
+        if let a = cache[key] { return a }
+        let a = Array(NSWorkspace.shared.urlsForApplications(toOpen: url).prefix(12))
+        cache[key] = a
+        return a
     }
 }

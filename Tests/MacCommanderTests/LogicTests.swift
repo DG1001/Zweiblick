@@ -116,4 +116,59 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(pane.url.path, dir.path)
         for k in ["tabs9", "tab9", "pane9"] { UserDefaults.standard.removeObject(forKey: k) }
     }
+
+    @MainActor
+    func testHistoryAndMarking() throws {
+        try write("a/x.jpg", ""); try write("a/y.png", ""); try write("a/z.txt", ""); try write("b/q", "")
+        let pane = Pane(index: 8, url: dir)
+        pane.navigate(to: dir.appendingPathComponent("a"))
+        pane.navigate(to: dir.appendingPathComponent("b"))
+        pane.goBack()
+        XCTAssertEqual(pane.url.lastPathComponent, "a")
+        pane.goBack()
+        XCTAssertEqual(pane.url.standardizedFileURL.path, dir.standardizedFileURL.path)
+        XCTAssertEqual(pane.current?.name, "a")            // zurück wählt den Ordner, aus dem man kam
+        pane.goForward(); pane.goForward()
+        XCTAssertEqual(pane.url.lastPathComponent, "b")
+        XCTAssertTrue(pane.forward.isEmpty)
+
+        pane.navigate(to: dir.appendingPathComponent("a"))
+        pane.selectPattern("*.jpg;*.png", select: true)
+        XCTAssertEqual(Set(pane.marked.map(\.lastPathComponent)), ["x.jpg", "y.png"])
+        pane.invertMarks()
+        XCTAssertEqual(Set(pane.marked.map(\.lastPathComponent)), ["z.txt"])
+        pane.marked = []
+        pane.cursor = 1
+        pane.markRange(to: 3)
+        XCTAssertEqual(pane.marked.count, 3)
+        XCTAssertEqual(pane.crumbs.last?.title, "a")
+        XCTAssertEqual(pane.crumbs.first?.url.path, "/")
+        for k in ["tabs8", "tab8", "pane8"] { UserDefaults.standard.removeObject(forKey: k) }
+    }
+
+    @MainActor
+    func testWatcherReloads() async throws {
+        let pane = Pane(index: 7, url: dir)
+        try write("neu.txt", "x")
+        for _ in 0..<40 where !pane.items.contains(where: { $0.name == "neu.txt" }) {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        XCTAssertTrue(pane.items.contains { $0.name == "neu.txt" })
+        for k in ["tabs7", "tab7", "pane7"] { UserDefaults.standard.removeObject(forKey: k) }
+    }
+
+    @MainActor
+    func testZipRoundTrip() async throws {
+        try write("src/-strich.txt", "a"); try write("src/Ordner/Grüße.txt", "b")
+        let zip = dir.appendingPathComponent("out.zip")
+        XCTAssertNil(AppModel.zip(["-strich.txt", "Ordner"], in: dir.appendingPathComponent("src"), to: zip))
+        let root = try await ArchiveStore.shared.open(zip)
+        XCTAssertEqual(try String(contentsOf: root.appendingPathComponent("-strich.txt"), encoding: .utf8), "a")
+        XCTAssertEqual(try String(contentsOf: root.appendingPathComponent("Ordner/Grüße.txt"), encoding: .utf8), "b")
+        XCTAssertEqual(Pane(index: 6, url: root).crumbs.last?.title, "out.zip")
+        XCTAssertNotNil(AppModel.zip(["fehlt"], in: dir, to: dir.appendingPathComponent("x.zip")))
+        XCTAssertFalse(fm.fileExists(atPath: dir.appendingPathComponent("x.zip").path))
+        ArchiveStore.shared.cleanup()
+        for k in ["tabs6", "tab6", "pane6"] { UserDefaults.standard.removeObject(forKey: k) }
+    }
 }
