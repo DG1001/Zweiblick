@@ -42,6 +42,15 @@ struct MacCommanderApp: App {
             CommandGroup(before: .toolbar) {
                 Button(model.quickView ? "Vorschau schließen" : "Vorschau im anderen Panel") { model.toggleQuickView() }
                     .keyboardShortcut("q", modifiers: .control)
+                Divider()
+                Button(model.side == .terminal ? "Zwischen Terminal und Panels wechseln" : "Terminal im anderen Panel") {
+                    model.toggleTerminal()
+                }.keyboardShortcut("j", modifiers: [.command, .option])
+                Button(model.terminalWide ? "Terminal neben den Panels" : "Terminal über volle Breite") {
+                    if model.side != .terminal { model.toggleTerminal() }
+                    model.terminalWide.toggle()
+                }.keyboardShortcut("j", modifiers: [.command, .option, .shift])
+                Button("Terminal ausblenden") { model.hideTerminal() }
                 Menu("Spalten") {
                     ForEach(Column.allCases) { c in
                         Button((model.columns.contains(c) ? "✓ " : "    ") + c.title) { model.toggleColumn(c) }

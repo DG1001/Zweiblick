@@ -36,15 +36,31 @@ final class AppModel: ObservableObject {
     @Published var mods: NSEvent.ModifierFlags = []
     @Published var favorites: [URL] = []
     @Published private(set) var transferring = false
-    /// Vorschau der Datei unter dem Cursor im anderen Panel (⌃Q)
-    @Published var quickView = false
+    /// Was das inaktive Panel statt der Dateiliste zeigt: Vorschau (⌃Q) oder Terminal (⌥⌘J)
+    enum SideMode { case preview, terminal }
+    @Published var side: SideMode?
+    /// Terminal über die ganze Fensterbreite (für btop, Claude Code & Co.)
+    @Published var terminalWide = false
+    var quickView: Bool {
+        get { side == .preview }
+        set { side = newValue ? .preview : (side == .preview ? nil : side) }
+    }
+    /// Das eingebettete Terminal entsteht erst beim ersten Öffnen und läuft dann weiter
+    private(set) var terminalSession: TerminalSession?
+    var terminal: TerminalSession {
+        if let t = terminalSession { return t }
+        let t = TerminalSession()
+        t.applyStyle(fontSize: fontSize)
+        terminalSession = t
+        return t
+    }
     @Published private(set) var undoStack: [UndoRecord] = []
     @Published var recentHosts: [RemoteHost] = []
 
     // Spalten & Schrift
     @Published var columns: [Column] = Column.defaults { didSet { saveLayout() } }
     @Published var widths: [Column: CGFloat] = [:] { didSet { saveLayout() } }
-    @Published var fontSize: CGFloat = 12 { didSet { saveLayout() } }
+    @Published var fontSize: CGFloat = 12 { didSet { saveLayout(); terminalSession?.applyStyle(fontSize: fontSize) } }
 
     private(set) var renameSources: [URL] = []
     private(set) var checksumSources: [URL] = []
@@ -153,6 +169,40 @@ final class AppModel: ObservableObject {
         status = quickView ? "Vorschau im anderen Panel – ⌃Q schließt sie" : ""
     }
 
+    // MARK: Terminal
+
+    /// ⌥⌘J: einblenden – dann zwischen Terminal und Panels hin- und herspringen
+    func toggleTerminal() {
+        if side != .terminal {
+            side = .terminal
+            status = "Terminal – ⌥⌘J springt zwischen Terminal und Panels"
+            DispatchQueue.main.async { self.terminal.focus() }
+        } else if terminal.hasFocus {
+            NSApp.keyWindow?.makeFirstResponder(nil)
+        } else {
+            terminal.focus()
+        }
+    }
+
+    func hideTerminal() {
+        guard side == .terminal else { return }
+        side = nil
+        NSApp.keyWindow?.makeFirstResponder(nil)
+    }
+
+    /// Terminal wechselt in den Ordner des aktiven Panels
+    func terminalFollowPanel() {
+        guard !cur.isRemote else { return }
+        if terminal.cd(cur.url.resolvingSymlinksInPath()) { terminal.focus() }
+        else { status = "Im Terminal läuft gerade ein Programm – cd geht nur am Prompt"; NSSound.beep() }
+    }
+
+    /// Aktives Panel wechselt in den Ordner des Terminals
+    func panelFollowTerminal() {
+        guard let d = terminal.shellDirectory else { status = "Ordner des Terminals nicht ermittelbar"; NSSound.beep(); return }
+        cur.navigate(to: d)
+    }
+
     // MARK: Spalten & Schrift
 
     func width(_ c: Column) -> CGFloat { widths[c] ?? c.defaultWidth }
@@ -189,6 +239,15 @@ final class AppModel: ObservableObject {
         if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
             guard let self else { return e }
             let handled = MainActor.assumeIsolated { () -> Bool in
+                // Hat das Terminal den Fokus, gehören ihm die Tasten. ⌃-Kombinationen gehen direkt hin,
+                // sonst würden Menükürzel wie ⌃Q oder ⌃M sie abfangen (htop, nano, Claude Code brauchen sie).
+                if self.side == .terminal, let t = self.terminalSession, t.hasFocus {
+                    if e.modifierFlags.intersection([.control, .command]) == .control {
+                        t.view.keyDown(with: e)
+                        return true
+                    }
+                    return false
+                }
                 let h = self.handleKey(e)
                 QuickLook.shared.follow(previewTarget())
                 return h
@@ -362,6 +421,7 @@ final class AppModel: ObservableObject {
 
     /// ⌘Z: in Eingabefeldern Text-Rückgängig, sonst die letzte Dateiaktion
     func undoOrText() {
+        if terminalSession?.hasFocus == true { return }   // ⌘Z im Terminal widerruft keine Dateiaktion
         if NSApp.keyWindow?.firstResponder is NSText {
             NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
         } else { undo() }

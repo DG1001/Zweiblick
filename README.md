@@ -25,7 +25,9 @@ Für `/Library` etc. unter Systemeinstellungen → Datenschutz → „Vollständ
 | ⌘Z | letzte Dateiaktion widerrufen (Umbenennen, Kopieren, Verschieben, Papierkorb, Anlegen, Packen) |
 | Buchstaben tippen | Schnellsuche (springt zum ersten passenden Namen) |
 | ⌃S | Schnellfilter: Tippen blendet alles andere aus, ⌫ löscht, Esc beendet |
-| ⌃Q | Vorschau der Datei unter dem Cursor im anderen Panel |
+| ⌃Q | Vorschau der Datei unter dem Cursor im anderen Panel (Markdown formatiert) |
+| ⌥⌘J | Terminal im anderen Panel einblenden – danach springt ⌥⌘J zwischen Terminal und Panels |
+| ⌥⌘⇧J | Terminal über die volle Fensterbreite (z. B. für btop oder Claude Code) |
 | ⌃1 … ⌃7 / ⌃0 | Finder-Tag Rot … Grau umschalten / alle entfernen |
 | ⌥⌘+ / ⌥⌘- / ⌥⌘0 | Schrift größer / kleiner / normal |
 | ⌘← / ⌘→ | anderes Panel auf diesen Ordner setzen |
@@ -52,6 +54,14 @@ Mit gedrückter ⇧- bzw. ⌥-Taste zeigt die F-Tastenleiste die Zweitbelegung.
 - Dateien zwischen den Panels oder aus dem Finder hineinziehen kopiert sie, mit ⌘ beim Ablegen werden sie verschoben.
 - Ordner aktualisieren sich von selbst, wenn sich ihr Inhalt außerhalb der App ändert.
 - Rechtsklick auf die Spaltenköpfe wählt Spalten (Typ, Größe, Geändert, Erstellt, Rechte, Git); die Ränder lassen sich ziehen.
+
+## Terminal
+⌥⌘J blendet im inaktiven Panel ein echtes Terminal ein (SwiftTerm, xterm-256color, Truecolor, Maus):
+deine Login-Shell im Ordner des aktiven Panels – bzw. eine ssh-Sitzung, wenn das Panel einen Server zeigt.
+Dort laufen auch htop, btop, vim, opencode oder Claude Code. Ausgeblendet läuft alles weiter.
+Solange das Terminal den Fokus hat, gehören ihm alle Tasten (auch Tab, F-Tasten und ⌃-Kombinationen);
+⌘-Kürzel bleiben bei MacCommander. In der Kopfzeile: **cd** schickt das Terminal in den Panel-Ordner
+(nur am Prompt, nie in ein laufendes Programm), **Panel** setzt das aktive Panel auf den Ordner des Terminals.
 
 ## Git
 In Git-Repositories färben sich geänderte (orange), neue (grün), unversionierte (türkis) und Konflikt-Dateien (rot);

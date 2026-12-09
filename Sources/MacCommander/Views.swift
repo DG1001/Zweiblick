@@ -11,9 +11,13 @@ struct ContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                slot(0)
-                Divider()
-                slot(1)
+                if app.side == .terminal && app.terminalWide {
+                    TerminalPane(session: app.terminal)
+                } else {
+                    slot(0)
+                    Divider()
+                    slot(1)
+                }
             }
             if app.showOutput { OutputView() }
             Divider()
@@ -46,8 +50,11 @@ struct ContentView: View {
 
     /// Mit ⌃Q zeigt das inaktive Panel eine Vorschau der Datei unter dem Cursor
     @ViewBuilder private func slot(_ i: Int) -> some View {
-        if app.quickView && app.active != i {
-            PreviewPane(pane: app.cur)
+        if let side = app.side, app.active != i {
+            switch side {
+            case .preview: PreviewPane(pane: app.cur)
+            case .terminal: TerminalPane(session: app.terminal)
+            }
         } else {
             PaneView(pane: app.panes[i], isActive: app.active == i)
         }
@@ -98,8 +105,9 @@ struct ContentView: View {
                 .help("Panels tauschen (⌘U)")
             Button { app.openCompare() } label: { Label("Vergleichen", systemImage: "rectangle.split.2x1") }
                 .help("Ordner vergleichen (⇧F2)")
-            Button { app.openTerminal() } label: { Label("Terminal", systemImage: "terminal") }
-                .help("Terminal hier öffnen (⌥⌘T)")
+            Button { app.toggleTerminal() } label: {
+                Label("Terminal", systemImage: app.side == .terminal ? "terminal.fill" : "terminal")
+            }.help("Terminal im anderen Panel (⌥⌘J) – ⌥⌘T öffnet die Terminal-App")
             Button { app.openSearch() } label: { Label("Suchen", systemImage: "magnifyingglass") }
                 .help("Suchen (⌥F7 / ⌘F)")
         }
