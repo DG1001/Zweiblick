@@ -36,7 +36,7 @@ Für `/Library` etc. unter Systemeinstellungen → Datenschutz → „Vollständ
 | ⌘Z | letzte Dateiaktion widerrufen (Umbenennen, Kopieren, Verschieben, Papierkorb, Anlegen, Packen) |
 | Buchstaben tippen | Schnellsuche (springt zum ersten passenden Namen) |
 | ⌃S | Schnellfilter: Tippen blendet alles andere aus, ⌫ löscht, Esc beendet |
-| ⌃Q | Vorschau der Datei unter dem Cursor im anderen Panel (Markdown formatiert) |
+| ⌃Q | Vorschau im anderen Panel: Dateien per Quick Look (Markdown formatiert), Ordner mit Kennzahlen (siehe unten) |
 | ⌥⌘J | Terminal im anderen Panel einblenden – danach springt ⌥⌘J zwischen Terminal und Panels |
 | ⌥⌘⇧J | Terminal über die volle Fensterbreite (z. B. für btop oder Claude Code) |
 | ⌃1 … ⌃7 / ⌃0 | Finder-Tag Rot … Grau umschalten / alle entfernen |
@@ -65,6 +65,13 @@ Mit gedrückter ⇧- bzw. ⌥-Taste zeigt die F-Tastenleiste die Zweitbelegung.
 - Dateien zwischen den Panels oder aus dem Finder hineinziehen kopiert sie, mit ⌘ beim Ablegen werden sie verschoben.
 - Ordner aktualisieren sich von selbst, wenn sich ihr Inhalt außerhalb der App ändert.
 - Rechtsklick auf die Spaltenköpfe wählt Spalten (Typ, Größe, Geändert, Erstellt, Rechte, Git); die Ränder lassen sich ziehen.
+
+## Ordner-Vorschau
+Steht der Cursor auf einem Ordner, zeigt die Vorschau Anzahl Dateien und Unterordner, die Größe (im Hintergrund gezählt,
+nach 2,5 s angehalten – „Weiterzählen“ zählt zu Ende) und die zuletzt geänderte Datei. Darunter, je nach Ordner:
+**README** (formatiert), **Inhalt** (Platz nach Dateityp, die fünf größten Dateien, Inhaltsliste), **Bilder** (Vorschaubilder),
+**Git** (Branch und letzte Commits) und bei Apps **App** (Version, Kennung, Architektur, Signatur).
+Ein Klick auf eine Datei springt im Panel dorthin. Pakete wie Apps zählen als Einheit, versteckte Pfade wie `.git` nur zur Größe.
 
 ## Terminal
 ⌥⌘J blendet im inaktiven Panel ein echtes Terminal ein (SwiftTerm, xterm-256color, Truecolor, Maus):

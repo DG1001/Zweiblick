@@ -501,7 +501,9 @@ struct PreviewPane: View {
                 info(item)
                 Divider()
                 if item.url.isFileURL {
-                    if isMarkdown && formatted {
+                    if item.isDir {
+                        FolderPreview(pane: pane, item: item).id(item.url)
+                    } else if isMarkdown && formatted {
                         MarkdownView(url: item.url).id(item.url)
                     } else {
                         QuickLookView(url: item.url).id(item.url)

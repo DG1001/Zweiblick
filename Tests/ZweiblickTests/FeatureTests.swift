@@ -190,3 +190,62 @@ final class MarkdownTests: XCTestCase {
         XCTAssertTrue(h.contains("<blockquote>"))
     }
 }
+
+final class FolderPreviewTests: XCTestCase {
+    func testScan() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("zb-scan-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        func write(_ p: String, _ bytes: Int) throws {
+            let u = dir.appendingPathComponent(p)
+            try fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(repeating: 65, count: bytes).write(to: u)
+        }
+        try write("README.md", 10); try write("gross.mov", 5000); try write("a.png", 100); try write("b.png", 100)
+        try write("sub/tief/c.png", 300); try write("sub/x.txt", 20); try write(".versteckt", 1)
+        let s = FolderScanner.scan(dir, budget: nil)
+        XCTAssertTrue(s.complete)
+        XCTAssertEqual(s.directFiles, 5)          // inkl. .versteckt
+        XCTAssertEqual(s.directDirs, 1)
+        XCTAssertEqual(s.files, 7)
+        XCTAssertEqual(s.dirs, 2)
+        XCTAssertEqual(s.hidden, 1)
+        XCTAssertEqual(s.size, 5531)
+        XCTAssertEqual(s.largest.first?.url.lastPathComponent, "gross.mov")
+        XCTAssertEqual(s.byExtension["png"], 500)
+        XCTAssertEqual(s.hiddenSize, 1)                                   // .versteckt
+        XCTAssertNotEqual(s.newest?.url.lastPathComponent, ".versteckt")
+        XCTAssertEqual(s.readme?.lastPathComponent, "README.md")
+        XCTAssertEqual(s.images.map(\.lastPathComponent), ["a.png", "b.png"])   // nur oberste Ebene
+        XCTAssertEqual(s.entries.first?.url.lastPathComponent, "sub")           // Ordner zuerst, ohne Versteckte
+        XCTAssertFalse(s.entries.contains { $0.url.lastPathComponent.hasPrefix(".") })
+        // Pakete zählen als Einheit: größte „Datei“ ist das ganze Paket
+        try write("Tool.app/Contents/MacOS/tool", 4000); try write("Tool.app/Contents/Resources/big.dat", 3000)
+        let p = FolderScanner.scan(dir, budget: nil)
+        XCTAssertEqual(p.largest.first?.url.lastPathComponent, "Tool.app")
+        XCTAssertEqual(p.largest.first?.size, 7000)
+        XCTAssertEqual(p.byExtension["app"], 7000)
+        XCTAssertFalse(p.largest.contains { $0.url.lastPathComponent == "big.dat" })
+        // Zeitlimit: bricht ab und meldet es
+        for i in 0..<3000 { try write("viel/\(i).txt", 1) }
+        let partial = FolderScanner.scan(dir, budget: 0)
+        XCTAssertTrue(partial.stopped)
+        XCTAssertFalse(partial.complete)
+    }
+
+    func testAppInfo() throws {
+        let a = try XCTUnwrap(AppInfo.load(URL(fileURLWithPath: "/System/Applications/Calculator.app")))
+        XCTAssertEqual(a.bundleID, "com.apple.calculator")
+        XCTAssertEqual(a.signature, "gültig")
+        XCTAssertFalse(a.architectures.isEmpty)
+        XCTAssertNotNil(a.version)
+    }
+
+    func testGitLog() throws {
+        try XCTSkipUnless(Git.available)
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let commits = Git.log(for: repo, limit: 3)
+        XCTAssertEqual(commits.count, 3)
+        XCTAssertFalse(commits[0].subject.isEmpty)
+    }
+}
