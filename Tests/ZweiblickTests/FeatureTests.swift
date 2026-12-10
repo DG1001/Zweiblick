@@ -284,6 +284,11 @@ final class FolderPreviewTests: XCTestCase {
             try fm.createDirectory(at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(repeating: 65, count: bytes).write(to: u)
         }
+        // Platzangaben zählen den belegten Platz (APFS rundet auf Blöcke)
+        func alloc(_ ps: String...) -> Int64 {
+            ps.reduce(0) { $0 + Int64((try? dir.appendingPathComponent($1)
+                .resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0) }
+        }
         try write("README.md", 10); try write("gross.mov", 5000); try write("a.png", 100); try write("b.png", 100)
         try write("sub/tief/c.png", 300); try write("sub/x.txt", 20); try write(".versteckt", 1)
         let s = FolderScanner.scan(dir, budget: nil)
@@ -294,9 +299,11 @@ final class FolderPreviewTests: XCTestCase {
         XCTAssertEqual(s.dirs, 2)
         XCTAssertEqual(s.hidden, 1)
         XCTAssertEqual(s.size, 5531)
+        XCTAssertEqual(s.allocated, alloc("README.md", "gross.mov", "a.png", "b.png", "sub/tief/c.png", "sub/x.txt", ".versteckt"))
         XCTAssertEqual(s.largest.first?.url.lastPathComponent, "gross.mov")
-        XCTAssertEqual(s.byExtension["png"], 500)
-        XCTAssertEqual(s.hiddenSize, 1)                                   // .versteckt
+        XCTAssertEqual(s.byExtension["png"], alloc("a.png", "b.png", "sub/tief/c.png"))
+        XCTAssertEqual(s.hiddenSize, alloc(".versteckt"))
+        XCTAssertEqual(s.unallocated, 0)
         XCTAssertNotEqual(s.newest?.url.lastPathComponent, ".versteckt")
         XCTAssertEqual(s.readme?.lastPathComponent, "README.md")
         XCTAssertEqual(s.images.map(\.lastPathComponent), ["a.png", "b.png"])   // nur oberste Ebene
@@ -306,8 +313,22 @@ final class FolderPreviewTests: XCTestCase {
         try write("Tool.app/Contents/MacOS/tool", 4000); try write("Tool.app/Contents/Resources/big.dat", 3000)
         let p = FolderScanner.scan(dir, budget: nil)
         XCTAssertEqual(p.largest.first?.url.lastPathComponent, "Tool.app")
-        XCTAssertEqual(p.largest.first?.size, 7000)
-        XCTAssertEqual(p.byExtension["app"], 7000)
+        let app = alloc("Tool.app/Contents/MacOS/tool", "Tool.app/Contents/Resources/big.dat")
+        XCTAssertEqual(p.largest.first?.size, app)
+        XCTAssertEqual(p.byExtension["app"], app)
+        // Sparse-Datei (wie Docker.raw): logisch 2 GB, belegt fast nichts – zählt nicht als Platz
+        let raw = dir.appendingPathComponent("vm/Docker.raw")
+        try fm.createDirectory(at: raw.deletingLastPathComponent(), withIntermediateDirectories: true)
+        fm.createFile(atPath: raw.path, contents: nil)
+        let h = try FileHandle(forWritingTo: raw)
+        try h.truncate(atOffset: 2_000_000_000); try h.close()
+        let sp = FolderScanner.scan(dir, budget: nil)
+        XCTAssertEqual(sp.size - p.size, 2_000_000_000)
+        XCTAssertLessThan(sp.allocated - p.allocated, 1_000_000)
+        XCTAssertGreaterThan(sp.unallocated, 1_990_000_000)
+        XCTAssertEqual(sp.sparsest?.url.lastPathComponent, "Docker.raw")
+        XCTAssertNotEqual(sp.largest.first?.url.lastPathComponent, "Docker.raw")
+        try fm.removeItem(at: raw.deletingLastPathComponent())
         XCTAssertFalse(p.largest.contains { $0.url.lastPathComponent == "big.dat" })
         // Zeitlimit: bricht ab und meldet es
         for i in 0..<3000 { try write("viel/\(i).txt", 1) }

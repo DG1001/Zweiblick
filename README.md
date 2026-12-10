@@ -83,6 +83,8 @@ nach 2,5 s angehalten – „Weiterzählen“ zählt zu Ende) und die zuletzt ge
 **README** (formatiert), **Inhalt** (Platz nach Dateityp, die fünf größten Dateien, Inhaltsliste), **Bilder** (Vorschaubilder),
 **Git** (Branch und letzte Commits) und bei Apps **App** (Version, Kennung, Architektur, Signatur).
 Ein Klick auf eine Datei springt im Panel dorthin. Pakete wie Apps zählen als Einheit, versteckte Pfade wie `.git` nur zur Größe.
+Alle Platzangaben zählen den belegten Platz wie Finder und `du`. Sparse-Dateien wie `Docker.raw` oder VM-Images
+und iCloud-Platzhalter sind logisch oft viel größer – die Vorschau nennt diesen nicht belegten Anteil dann extra.
 
 ## Vorschau unter der Liste
 ⌃⇧Q teilt jedes sichtbare Dateipanel: oben die Liste, unten die Vorschau der Datei unter dem Cursor.

@@ -30,10 +30,12 @@ struct FolderStats: Sendable {
     var files = 0
     var dirs = 0
     var hidden = 0
-    var size: Int64 = 0          // Summe der Dateigrößen
-    var allocated: Int64 = 0     // tatsächlich belegter Platz
+    var size: Int64 = 0          // Summe der Dateigrößen (logisch)
+    var allocated: Int64 = 0     // tatsächlich belegter Platz – Hauptwert, wie Finder und du
+    var unallocated: Int64 = 0   // logisch größer als belegt: Sparse-Dateien (Docker.raw, VM-Images), iCloud-Platzhalter
+    var sparsest: SizedFile?     // Datei mit dem größten nicht belegten Anteil
     var newest: DatedFile?
-    var byExtension: [String: Int64] = [:]   // nur sichtbare Dateien
+    var byExtension: [String: Int64] = [:]   // nur sichtbare Dateien, belegter Platz
     var hiddenSize: Int64 = 0                  // Dateien in versteckten Pfaden (.git, .cache …)
     var largest: [SizedFile] = []
     var entries: [FolderEntry] = []      // Inhalt der obersten Ebene (sortiert, gekürzt)
@@ -122,9 +124,16 @@ enum FolderScanner {
                 continue
             }
             s.files += 1
-            let size = Int64(v.fileSize ?? 0)
-            s.size += size
-            s.allocated += Int64(v.totalFileAllocatedSize ?? 0)
+            // Platzangaben rechnen mit dem belegten Platz: eine Sparse-Datei wie Docker.raw ist logisch
+            // fast 1 TB groß, belegt aber nur, was wirklich beschrieben wurde
+            let logical = Int64(v.fileSize ?? 0)
+            let size = Int64(v.totalFileAllocatedSize ?? v.fileSize ?? 0)
+            s.size += logical
+            s.allocated += size
+            if logical > size {
+                s.unallocated += logical - size
+                if logical - size > (s.sparsest?.size ?? 0) { s.sparsest = SizedFile(url: u, size: logical - size) }
+            }
             if inHidden { s.hiddenSize += size; continue }
             if pkg != nil {
                 pkg!.size += size
@@ -376,15 +385,21 @@ struct FolderPreview: View {
             GridRow {
                 label("Größe")
                 HStack(spacing: 6) {
-                    Text((s.complete ? "" : "mind. ") + Fmt.bytes(s.size))
-                    if s.allocated > 0 && s.allocated != s.size {
-                        Text("(\(Fmt.bytes(s.allocated)) belegt)").foregroundStyle(.secondary)
-                    }
+                    Text((s.complete ? "" : "mind. ") + Fmt.bytes(s.allocated))
                     if model.running { ProgressView().controlSize(.mini) }
                     if s.stopped && !model.running {
                         Text("Zählung angehalten").foregroundStyle(.orange)
                         Button("Weiterzählen") { start(budget: nil) }.buttonStyle(.link)
                     }
+                }
+            }
+            if s.unallocated > 100_000_000, s.unallocated * 10 > s.allocated {
+                GridRow {
+                    label("")
+                    Text(sparseNote(s)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .help("Sparse-Dateien (z. B. Festplatten-Images von Docker oder virtuellen Maschinen) und "
+                              + "iCloud-Dateien, die nur in der Cloud liegen, sind logisch größer, als sie Platz belegen.")
                 }
             }
             if let n = s.newest {
@@ -403,6 +418,13 @@ struct FolderPreview: View {
             }
         }
         .font(.system(size: 12))
+    }
+
+    /// „logisch 1,45 TB – 954 GB davon nicht belegt (größter Anteil: Docker.raw)“
+    private func sparseNote(_ s: FolderStats) -> String {
+        var t = "logisch \(Fmt.bytes(s.size)) – \(Fmt.bytes(s.unallocated)) davon nicht belegt"
+        if let f = s.sparsest, f.size * 2 > s.unallocated { t += " (vor allem \(f.url.lastPathComponent))" }
+        return t
     }
 
     private func label(_ t: String) -> some View {
@@ -441,7 +463,7 @@ struct FolderPreview: View {
         let s = model.stats
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if s.size > 0 { typeBar(s) }
+                if s.allocated > 0 { typeBar(s) }
                 if !s.largest.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Größte Dateien").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
