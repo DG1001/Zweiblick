@@ -7,6 +7,11 @@ APP=Zweiblick.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/de.lproj"
 cp .build/release/Zweiblick "$APP/Contents/MacOS/"
 
+# highlight.js für die Code-Vorschau aus dem SPM-Ressourcenbündel
+HLJS="$(find "$(swift build -c release --show-bin-path)/Zweiblick_Zweiblick.bundle" -type d -name hljs 2>/dev/null | head -1)"
+if [ -n "$HLJS" ]; then cp -R "$HLJS" "$APP/Contents/Resources/"
+else echo "Hinweis: highlight.js fehlt – die Code-Vorschau bleibt ohne Farben"; fi
+
 # App-Symbol zeichnen (ohne Symbol startet die App trotzdem)
 ICONSET="$(mktemp -d)/AppIcon.iconset"
 if swift Tools/make-icon.swift "$ICONSET" && iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"; then :

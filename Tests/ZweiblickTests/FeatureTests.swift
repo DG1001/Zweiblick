@@ -208,6 +208,38 @@ final class FeatureTests: XCTestCase {
 }
 
 final class MarkdownTests: XCTestCase {
+    func testHighlight() throws {
+        // highlight.js liegt als Ressource bei – auch im Testlauf auffindbar
+        XCTAssertTrue(Highlight.available)
+        XCTAssertTrue(Highlight.script.contains("registerLanguage(\"dockerfile\""))
+        XCTAssertTrue(Highlight.css.contains("prefers-color-scheme: dark"))
+        let u = { (p: String) in URL(fileURLWithPath: "/tmp/\(p)") }
+        XCTAssertEqual(Highlight.language(for: u("a.swift")), "swift")
+        XCTAssertEqual(Highlight.language(for: u("App.TSX")), "typescript")
+        XCTAssertEqual(Highlight.language(for: u("Makefile")), "makefile")
+        XCTAssertEqual(Highlight.language(for: u("CMakeLists.txt")), "cmake")
+        XCTAssertEqual(Highlight.language(for: u(".zshrc")), "bash")
+        XCTAssertEqual(Highlight.language(for: u("Package.resolved")), "json")
+        XCTAssertNil(Highlight.language(for: u("notizen.txt")))
+        XCTAssertNil(Highlight.language(for: u("bild.png")))
+        // Seite: Quelltext maskiert, Skripte nur mit Nonce, kein Netz
+        let page = Highlight.page(code: "let a = \"<b>\" </script>", language: "swift", fontSize: 12)
+        XCTAssertTrue(page.contains("&lt;/script&gt;"))
+        XCTAssertFalse(page.contains("let a = \"<b>"))
+        XCTAssertTrue(page.contains("default-src 'none'"))
+        // Binärdateien und zu große Dateien zeigt weiter Quick Look
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("zb-hl-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let bin = dir.appendingPathComponent("x.c"); try Data([0x41, 0, 0x42]).write(to: bin)
+        XCTAssertNil(Highlight.text(of: bin))
+        let src = dir.appendingPathComponent("y.c"); try "int main() {}".write(to: src, atomically: true, encoding: .utf8)
+        XCTAssertEqual(Highlight.text(of: src), "int main() {}")
+        // Markdown-Codeblöcke tragen die Sprache für highlight.js
+        let h = Markdown.html("```Swift\nlet x = 1\n```\n", baseURL: nil)
+        XCTAssertTrue(h.contains("<code class=\"language-swift\">"), h)
+    }
+
     func testMarkdownToHTML() {
         let md = """
         # Titel

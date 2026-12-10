@@ -611,6 +611,11 @@ struct PreviewPane: View {
                                 .id(item.url)
                         } else if mode == .formatted {
                             MarkdownView(url: item.url).id(item.url)
+                        } else if let lang = Highlight.language(for: item.url), item.size <= Highlight.maxBytes {
+                            // Quelltext mit Syntax-Highlighting (auch Markdown in der Ansicht „Text“)
+                            CodeView(url: item.url, language: lang,
+                                     stamp: "\(item.url.path)|\(item.modified?.timeIntervalSince1970 ?? 0)|\(item.size)")
+                                .id(item.url)
                         } else {
                             QuickLookView(url: item.url).id(item.url)
                         }

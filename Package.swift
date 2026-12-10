@@ -9,7 +9,9 @@ let package = Package(
         .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.99.6"),
     ],
     targets: [
-        .executableTarget(name: "Zweiblick", dependencies: ["SwiftTerm"], path: "Sources/Zweiblick"),
+        .executableTarget(name: "Zweiblick", dependencies: ["SwiftTerm"], path: "Sources/Zweiblick",
+                         // highlight.js für die Code-Vorschau (BSD-3-Clause)
+                         resources: [.copy("Resources/hljs")]),
         .testTarget(name: "ZweiblickTests", dependencies: ["Zweiblick"], path: "Tests/ZweiblickTests")
     ]
 )

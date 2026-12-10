@@ -47,7 +47,10 @@ enum Markdown {
         case .orderedList: return "<ol>"
         case .unorderedList: return "<ul>"
         case .listItem: return "<li>"
-        case .codeBlock(let lang): return "<pre><code class=\"\(escape(lang ?? ""))\">"
+        case .codeBlock(let lang):
+            // „language-…“ – daran erkennt highlight.js die Sprache
+            let l = (lang ?? "").trimmingCharacters(in: .whitespaces).lowercased()
+            return l.isEmpty ? "<pre><code>" : "<pre><code class=\"language-\(escape(l))\">"
         case .blockQuote: return "<blockquote>"
         case .thematicBreak: return "<hr>"
         case .table: return "<table>"
@@ -108,9 +111,12 @@ enum Markdown {
 
     /// Vollständige Seite im Stil der Systemschrift, hell und dunkel
     static func page(_ body: String, base: URL) -> String {
-        """
+        let nonce = Highlight.nonce()
+        return """
         <!doctype html><html><head><meta charset="utf-8"><base href="\(escape(base.absoluteString))">
+        \(Highlight.csp(nonce: nonce, images: true))
         <style>
+        \(Highlight.css)
         :root { color-scheme: light dark; }
         body { font: 13px/1.55 -apple-system, sans-serif; margin: 14px 18px 30px; color: CanvasText; background: transparent; }
         h1, h2 { border-bottom: 1px solid rgba(128,128,128,.28); padding-bottom: .25em; }
@@ -122,7 +128,7 @@ enum Markdown {
         code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; background: rgba(128,128,128,.15);
                padding: .1em .35em; border-radius: 4px; }
         pre { background: rgba(128,128,128,.11); padding: 10px 12px; border-radius: 8px; overflow-x: auto; }
-        pre code { background: none; padding: 0; }
+        pre code, pre code.hljs { background: none; padding: 0; overflow: visible; }
         table { border-collapse: collapse; display: block; overflow-x: auto; }
         th, td { border: 1px solid rgba(128,128,128,.32); padding: 4px 9px; vertical-align: top; }
         tr.head th { background: rgba(128,128,128,.12); text-align: left; }
@@ -132,12 +138,14 @@ enum Markdown {
         img { max-width: 100%; }
         </style></head><body>
         \(body)
+        \(Highlight.markdownScript(nonce: nonce))
         </body></html>
         """
     }
 }
 
-/// Formatierte Markdown-Vorschau. JavaScript ist aus, Links öffnen sich im Browser.
+/// Formatierte Markdown-Vorschau. Skripte laufen nur, wenn sie die Nonce der Seite tragen (highlight.js
+/// für Codeblöcke) – Inhalte aus der Datei werden ohnehin maskiert. Links öffnen sich im Browser.
 struct MarkdownView: NSViewRepresentable {
     let url: URL
 
@@ -158,7 +166,7 @@ struct MarkdownView: NSViewRepresentable {
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        config.defaultWebpagePreferences.allowsContentJavaScript = Highlight.available
         let v = WKWebView(frame: .zero, configuration: config)
         v.navigationDelegate = context.coordinator
         v.setValue(false, forKey: "drawsBackground")

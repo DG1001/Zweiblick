@@ -8,7 +8,7 @@ Nativ mit SwiftUI und AppKit, kein Electron. Benötigt macOS 14 oder neuer.
 ![Zweiblick: links ein Git-Repository mit farbigem Status, rechts die formatierte Markdown-Vorschau](docs/screenshot.jpg)
 
 **Was drin ist:** Tabs je Panel · Suche nach Name und Inhalt · Mehrfach-Umbenennen · Ordnervergleich ·
-Archive (zip, tar, 7z) wie Ordner öffnen · Quick Look und Vorschau im anderen Panel oder unter der Liste (Markdown formatiert, Git-Diff) ·
+Archive (zip, tar, 7z) wie Ordner öffnen · Quick Look und Vorschau im anderen Panel oder unter der Liste (Markdown formatiert, Syntax-Highlighting, Git-Diff) ·
 eingebettetes Terminal (htop, btop, Claude Code …) · SFTP über das System-ssh · Git-Status · Finder-Tags ·
 Prüfsummen · Schnellfilter · Widerrufen · Ziehen und Ablegen mit dem Finder.
 
@@ -36,7 +36,7 @@ Für `/Library` etc. unter Systemeinstellungen → Datenschutz → „Vollständ
 | ⌘Z | letzte Dateiaktion widerrufen (Umbenennen, Kopieren, Verschieben, Papierkorb, Anlegen, Packen) |
 | Buchstaben tippen | Schnellsuche (springt zum ersten passenden Namen) |
 | ⌃S | Schnellfilter: Tippen blendet alles andere aus, ⌫ löscht, Esc beendet |
-| ⌃Q | Vorschau im anderen Panel: Dateien per Quick Look (Markdown formatiert), Ordner mit Kennzahlen (siehe unten) |
+| ⌃Q | Vorschau im anderen Panel: Quelltext mit Syntax-Highlighting, Markdown formatiert, sonst Quick Look; Ordner mit Kennzahlen (siehe unten) |
 | ⌃⇧Q | Vorschau unter der Dateiliste – mit Terminal daneben hast du Liste, Vorschau und Terminal zugleich |
 | ⌥⌘J | Terminal im anderen Panel einblenden – danach springt ⌥⌘J zwischen Terminal und Panels |
 | ⌥⌘⇧J | Terminal über die volle Fensterbreite (z. B. für btop oder Claude Code) |
@@ -66,6 +66,13 @@ Mit gedrückter ⇧- bzw. ⌥-Taste zeigt die F-Tastenleiste die Zweitbelegung.
 - Dateien zwischen den Panels oder aus dem Finder hineinziehen kopiert sie, mit ⌘ beim Ablegen werden sie verschoben.
 - Ordner aktualisieren sich von selbst, wenn sich ihr Inhalt außerhalb der App ändert.
 - Rechtsklick auf die Spaltenköpfe wählt Spalten (Typ, Größe, Geändert, Erstellt, Rechte, Git); die Ränder lassen sich ziehen.
+
+## Code-Vorschau
+Quelltext zeigt die Vorschau mit Syntax-Highlighting und Zeilennummern – über [highlight.js](https://highlightjs.org)
+für über 60 Sprachen (Swift, Python, JS/TS, Go, Rust, C/C++, Shell, JSON, YAML, TOML, SQL, Dockerfile, Verilog …),
+hell und dunkel, in der Schriftgröße der Liste. Auch Codeblöcke in formatiertem Markdown werden eingefärbt.
+Dateien über 1 MB und unbekannte Formate zeigt weiter Quick Look. In der Seite laufen nur die mitgelieferten Skripte;
+Netzzugriffe sperrt eine Content-Security-Policy.
 
 ## Ordner-Vorschau
 Steht der Cursor auf einem Ordner, zeigt die Vorschau Anzahl Dateien und Unterordner, die Größe (im Hintergrund gezählt,
@@ -108,5 +115,6 @@ Der Auswerfen-Knopf neben dem Servernamen trennt die Verbindung.
 Auf Mac-Tastaturen ggf. `fn` mit F-Taste drücken – oder die Buttons unten bzw. ⌘2…⌘8 (Menü „Befehle“) nutzen.
 
 ## Lizenz
-MIT – siehe [LICENSE](LICENSE). Das eingebettete Terminal nutzt [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT).
+MIT – siehe [LICENSE](LICENSE). Das eingebettete Terminal nutzt [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT),
+die Code-Vorschau [highlight.js](https://github.com/highlightjs/highlight.js) 11.12.0 (BSD-3-Clause, Lizenz in `Sources/Zweiblick/Resources/hljs/LICENSE`).
 „Total Commander“ ist eine Marke von Christian Ghisler; Zweiblick ist ein unabhängiges Projekt.
