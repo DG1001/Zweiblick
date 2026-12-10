@@ -23,12 +23,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct MacCommanderApp: App {
+struct ZweiblickApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @StateObject private var model = AppModel()
 
     var body: some Scene {
-        WindowGroup("MacCommander") {
+        WindowGroup("Zweiblick") {
             ContentView().environmentObject(model)
         }
         .windowToolbarStyle(.unified(showsTitle: true))

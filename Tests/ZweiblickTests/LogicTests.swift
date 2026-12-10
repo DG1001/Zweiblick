@@ -1,5 +1,5 @@
 import XCTest
-@testable import MacCommander
+@testable import Zweiblick
 
 final class LogicTests: XCTestCase {
     var dir: URL!

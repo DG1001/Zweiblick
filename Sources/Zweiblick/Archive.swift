@@ -12,7 +12,7 @@ final class ArchiveStore {
     static let shared = ArchiveStore()
     private(set) var mounts: [ArchiveMount] = []
     private let base = FileManager.default.temporaryDirectory
-        .appendingPathComponent("MacCommander-\(ProcessInfo.processInfo.processIdentifier)")
+        .appendingPathComponent("Zweiblick-\(ProcessInfo.processInfo.processIdentifier)")
 
     nonisolated static func isArchive(_ name: String) -> Bool {
         let n = name.lowercased()

@@ -1,11 +1,11 @@
 #!/bin/bash
-# Baut MacCommander.app (benötigt Xcode oder die Command Line Tools)
+# Baut Zweiblick.app (benötigt Xcode oder die Command Line Tools)
 set -e
 cd "$(dirname "$0")"
 swift build -c release
-APP=MacCommander.app
+APP=Zweiblick.app
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/de.lproj"
-cp .build/release/MacCommander "$APP/Contents/MacOS/"
+cp .build/release/Zweiblick "$APP/Contents/MacOS/"
 
 # App-Symbol zeichnen (ohne Symbol startet die App trotzdem)
 ICONSET="$(mktemp -d)/AppIcon.iconset"
@@ -17,10 +17,10 @@ cat > "$APP/Contents/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleName</key><string>MacCommander</string>
-<key>CFBundleDisplayName</key><string>MacCommander</string>
-<key>CFBundleIdentifier</key><string>local.maccommander</string>
-<key>CFBundleExecutable</key><string>MacCommander</string>
+<key>CFBundleName</key><string>Zweiblick</string>
+<key>CFBundleDisplayName</key><string>Zweiblick</string>
+<key>CFBundleIdentifier</key><string>io.github.dg1001.zweiblick</string>
+<key>CFBundleExecutable</key><string>Zweiblick</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.2</string>

@@ -292,7 +292,7 @@ struct ConnectView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Mit SFTP-Server verbinden", systemImage: "network").font(.headline)
-            Text("Die Anmeldung läuft über dein ssh: ~/.ssh/config, Schlüssel und ssh-agent. Passwörter fragt ein Dialog ab – MacCommander speichert sie nicht.")
+            Text("Die Anmeldung läuft über dein ssh: ~/.ssh/config, Schlüssel und ssh-agent. Passwörter fragt ein Dialog ab – Zweiblick speichert sie nicht.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
                 GridRow {

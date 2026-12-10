@@ -173,7 +173,7 @@ struct MarkdownView: NSViewRepresentable {
             ?? (try? String(contentsOf: url, encoding: .isoLatin1)) ?? ""
         let html = Markdown.page(Markdown.html(String(text.prefix(2_000_000)), baseURL: dir), base: dir)
         // Als Datei laden, damit relative Bilder aus dem Ordner der Datei erscheinen
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("MacCommander-Vorschau")
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("Zweiblick-Vorschau")
         try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         let page = tmp.appendingPathComponent("vorschau.html")
         do {

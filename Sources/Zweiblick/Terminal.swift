@@ -40,7 +40,7 @@ final class TerminalSession: NSObject, ObservableObject, LocalProcessTerminalVie
         var env = ProcessInfo.processInfo.environment
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
-        env["TERM_PROGRAM"] = "MacCommander"
+        env["TERM_PROGRAM"] = "Zweiblick"
         if env["LANG"] == nil { env["LANG"] = "de_DE.UTF-8" }
         let environment = env.map { "\($0.key)=\($0.value)" }
         if let r = pane.remote {

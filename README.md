@@ -1,10 +1,19 @@
-# MacCommander
+# Zweiblick
 
-Zwei-Panel-Dateimanager für macOS im Stil des Total Commander. Nativ (SwiftUI/AppKit), kein Electron. Benötigt macOS 14+.
+Zwei-Panel-Dateimanager für macOS, bedient wie der Total Commander: F-Tasten, Tastatur zuerst, zwei Ordner nebeneinander.
+Nativ mit SwiftUI und AppKit, kein Electron. Benötigt macOS 14 oder neuer.
+
+*A keyboard-driven two-pane file manager for macOS in the spirit of Total Commander. Native SwiftUI/AppKit. The UI is German.*
+
+**Was drin ist:** Tabs je Panel · Suche nach Name und Inhalt · Mehrfach-Umbenennen · Ordnervergleich ·
+Archive (zip, tar, 7z) wie Ordner öffnen · Quick Look und Vorschau im anderen Panel (Markdown formatiert) ·
+eingebettetes Terminal (htop, btop, Claude Code …) · SFTP über das System-ssh · Git-Status · Finder-Tags ·
+Prüfsummen · Schnellfilter · Widerrufen · Ziehen und Ablegen mit dem Finder.
 
 ## Bauen & Starten
-    ./build-app.sh && open MacCommander.app
-oder zum Ausprobieren: `swift run`
+    ./build-app.sh && open Zweiblick.app
+oder zum Ausprobieren: `swift run`. Tests: `swift test`
+(den SFTP-Test gegen einen lokalen Test-sshd aktiviert die Umgebungsvariable `MC_SSHD_DIR`, siehe `Tests/ZweiblickTests/FeatureTests.swift`).
 
 Beim ersten Zugriff auf Schreibtisch/Dokumente/Downloads fragt macOS nach Erlaubnis.
 Für `/Library` etc. unter Systemeinstellungen → Datenschutz → „Vollständiger Festplattenzugriff“ erlauben.
@@ -60,7 +69,7 @@ Mit gedrückter ⇧- bzw. ⌥-Taste zeigt die F-Tastenleiste die Zweitbelegung.
 deine Login-Shell im Ordner des aktiven Panels – bzw. eine ssh-Sitzung, wenn das Panel einen Server zeigt.
 Dort laufen auch htop, btop, vim, opencode oder Claude Code. Ausgeblendet läuft alles weiter.
 Solange das Terminal den Fokus hat, gehören ihm alle Tasten (auch Tab, F-Tasten und ⌃-Kombinationen);
-⌘-Kürzel bleiben bei MacCommander. In der Kopfzeile: **cd** schickt das Terminal in den Panel-Ordner
+⌘-Kürzel bleiben bei Zweiblick. In der Kopfzeile: **cd** schickt das Terminal in den Panel-Ordner
 (nur am Prompt, nie in ein laufendes Programm), **Panel** setzt das aktive Panel auf den Ordner des Terminals.
 
 ## Git
@@ -71,7 +80,7 @@ Braucht die Xcode-Befehlszeilenwerkzeuge (sonst bleibt die Anzeige aus).
 ## SFTP
 ⌘K oder das Netzwerksymbol öffnet die Verbindung. Angemeldet wird über das System-`ssh`: Einträge aus `~/.ssh/config`,
 Schlüssel, `ssh-agent` und `known_hosts` gelten wie im Terminal. Passwörter und Hostschlüssel-Rückfragen erscheinen als Dialog;
-MacCommander speichert keine Passwörter. Eine Verbindung bleibt 10 Minuten nach der letzten Aktion offen (ssh ControlMaster).
+Zweiblick speichert keine Passwörter. Eine Verbindung bleibt 10 Minuten nach der letzten Aktion offen (ssh ControlMaster).
 
 Auf dem Server gehen: Blättern, F5 herunter- bzw. hochladen (auch per Ziehen ins Panel), F6, F2, F7, F8 (endgültig – Server haben keinen Papierkorb),
 F3 Übersicht, F4 bzw. Enter öffnen eine lokale Kopie (Änderungen werden nicht zurückgeladen), Befehlszeile per ssh, ⌥⌘T öffnet ein Terminal mit ssh-Sitzung.
@@ -79,3 +88,7 @@ Nicht auf Servern: Suchen, Vergleichen, Mehrfach-Umbenennen, Packen, Tags, Prüf
 Der Auswerfen-Knopf neben dem Servernamen trennt die Verbindung.
 
 Auf Mac-Tastaturen ggf. `fn` mit F-Taste drücken – oder die Buttons unten bzw. ⌘2…⌘8 (Menü „Befehle“) nutzen.
+
+## Lizenz
+MIT – siehe [LICENSE](LICENSE). Das eingebettete Terminal nutzt [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT).
+„Total Commander“ ist eine Marke von Christian Ghisler; Zweiblick ist ein unabhängiges Projekt.

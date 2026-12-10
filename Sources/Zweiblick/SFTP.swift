@@ -216,7 +216,7 @@ final class SFTPConnection: @unchecked Sendable {
 
     func downloadToTemp(_ remote: String) throws -> URL {
         let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("MacCommander-Server/\(UUID().uuidString)")
+            .appendingPathComponent("Zweiblick-Server/\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let local = dir.appendingPathComponent((remote as NSString).lastPathComponent)
         try download(remote, to: local)
@@ -288,16 +288,16 @@ enum Askpass {
         let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("mc-askpass.sh")
         let script = #"""
         #!/bin/sh
-        # MacCommander: Abfrage für ssh (Passwort, Passphrase, Hostschlüssel). Nichts wird gespeichert.
+        # Zweiblick: Abfrage für ssh (Passwort, Passphrase, Hostschlüssel). Nichts wird gespeichert.
         exec /usr/bin/osascript - "$1" <<'APPLESCRIPT'
         on run argv
             set p to item 1 of argv
             set geheim to (p contains "assword" or p contains "assphrase" or p contains "PIN")
             try
                 if geheim then
-                    set r to display dialog p default answer "" with hidden answer with title "MacCommander – Anmeldung" buttons {"Abbrechen", "OK"} default button "OK" cancel button "Abbrechen" with icon note
+                    set r to display dialog p default answer "" with hidden answer with title "Zweiblick – Anmeldung" buttons {"Abbrechen", "OK"} default button "OK" cancel button "Abbrechen" with icon note
                 else
-                    set r to display dialog p default answer "" with title "MacCommander – Server bestätigen" buttons {"Abbrechen", "OK"} default button "OK" cancel button "Abbrechen" with icon caution
+                    set r to display dialog p default answer "" with title "Zweiblick – Server bestätigen" buttons {"Abbrechen", "OK"} default button "OK" cancel button "Abbrechen" with icon caution
                 end if
                 return text returned of r
             on error
