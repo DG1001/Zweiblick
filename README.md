@@ -5,7 +5,7 @@ Nativ mit SwiftUI und AppKit, kein Electron. Benötigt macOS 14 oder neuer.
 
 *A keyboard-driven two-pane file manager for macOS in the spirit of Total Commander. Native SwiftUI/AppKit. The UI is German.*
 
-![Zweiblick: links ein Git-Repository mit farbigem Status, rechts die formatierte Markdown-Vorschau](docs/screenshot.jpg)
+![Zweiblick maximiert: links die Dateiliste eines Git-Repositories mit eingefärbter Code-Vorschau darunter, rechts das eingebettete Terminal](docs/screenshot.jpg)
 
 **Was drin ist:** Tabs je Panel · Suche nach Name und Inhalt · Mehrfach-Umbenennen · Ordnervergleich ·
 Archive (zip, tar, 7z) wie Ordner öffnen · Quick Look und Vorschau im anderen Panel oder unter der Liste (Markdown formatiert, Syntax-Highlighting, Git-Diff) ·
@@ -42,6 +42,7 @@ Für `/Library` etc. unter Systemeinstellungen → Datenschutz → „Vollständ
 | ⌥⌘⇧J | Terminal über die volle Fensterbreite (z. B. für btop oder Claude Code) |
 | ⌃1 … ⌃7 / ⌃0 | Finder-Tag Rot … Grau umschalten / alle entfernen |
 | ⌥⌘+ / ⌥⌘- / ⌥⌘0 | Schrift größer / kleiner / normal |
+| Darstellung › Erscheinungsbild | Wie System, Hell oder Dunkel – gilt für Listen, Vorschau und Terminal |
 | ⌘← / ⌘→ | anderes Panel auf diesen Ordner setzen |
 | ⌘U | Panels tauschen |
 | ⌘[ / ⌘] | zurück / vorwärts (Verlauf je Tab) |
@@ -74,6 +75,8 @@ hell und dunkel, in der Schriftgröße der Liste. Auch Codeblöcke in formatiert
 Dateien über 1 MB und unbekannte Formate zeigt weiter Quick Look. In der Seite laufen nur die mitgelieferten Skripte;
 Netzzugriffe sperrt eine Content-Security-Policy.
 
+![Dunkles Erscheinungsbild: links die Dateiliste, rechts die Vorschau einer Swift-Datei mit Syntax-Highlighting](docs/screenshot-dark.jpg)
+
 ## Ordner-Vorschau
 Steht der Cursor auf einem Ordner, zeigt die Vorschau Anzahl Dateien und Unterordner, die Größe (im Hintergrund gezählt,
 nach 2,5 s angehalten – „Weiterzählen“ zählt zu Ende) und die zuletzt geänderte Datei. Darunter, je nach Ordner:
@@ -86,6 +89,8 @@ Ein Klick auf eine Datei springt im Panel dorthin. Pakete wie Apps zählen als E
 Zusammen mit dem Terminal (⌥⌘J) im anderen Panel passt so alles in ein maximiertes Fenster – etwa ein Coding-Agent rechts,
 links Liste und Vorschau, um seine Änderungen gleich anzusehen. Die Trennlinie lässt sich ziehen (Doppelklick setzt sie zurück),
 die Tastatur bleibt bei der Liste. Ist das Fenster zu niedrig, bleibt nur die Liste.
+
+![Links der Git-Diff einer geänderten Datei, rechts die Ordner-Vorschau mit Größe und Platz nach Dateityp](docs/screenshot-diff.jpg)
 
 ## Terminal
 ⌥⌘J blendet im inaktiven Panel ein echtes Terminal ein (SwiftTerm, xterm-256color, Truecolor, Maus):

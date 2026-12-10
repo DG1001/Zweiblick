@@ -22,8 +22,11 @@ final class TerminalSession: NSObject, ObservableObject, LocalProcessTerminalVie
 
     func applyStyle(fontSize: CGFloat) {
         view.font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
-        view.nativeBackgroundColor = NSColor.textBackgroundColor
-        view.nativeForegroundColor = NSColor.textColor
+        // Systemfarben im aktuellen Erscheinungsbild auflösen – das Terminal übernimmt sie als feste Farben
+        NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
+            view.nativeBackgroundColor = NSColor.textBackgroundColor.usingColorSpace(.deviceRGB) ?? .textBackgroundColor
+            view.nativeForegroundColor = NSColor.textColor.usingColorSpace(.deviceRGB) ?? .textColor
+        }
     }
 
     var isStarted: Bool { running || exitInfo != nil }

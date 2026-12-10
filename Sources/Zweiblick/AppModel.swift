@@ -45,6 +45,30 @@ final class AppModel: ObservableObject {
         get { side == .preview }
         set { side = newValue ? .preview : (side == .preview ? nil : side) }
     }
+    /// Erscheinungsbild: wie macOS, immer hell oder immer dunkel
+    enum Theme: String, CaseIterable, Identifiable {
+        case system, light, dark
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .system: "Wie System"
+            case .light: "Hell"
+            case .dark: "Dunkel"
+            }
+        }
+        var appearance: NSAppearance? {
+            switch self {
+            case .system: nil
+            case .light: NSAppearance(named: .aqua)
+            case .dark: NSAppearance(named: .darkAqua)
+            }
+        }
+    }
+    @Published var theme: Theme = Theme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .system {
+        didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme"); applyTheme() }
+    }
+    private var appearanceObservation: NSKeyValueObservation?
+
     /// Vorschau unter der Dateiliste (⌃⇧Q): oben die Liste, unten die Datei unter dem Cursor
     @Published var previewBelow = UserDefaults.standard.bool(forKey: "previewBelow") {
         didSet { UserDefaults.standard.set(previewBelow, forKey: "previewBelow") }
@@ -178,6 +202,23 @@ final class AppModel: ObservableObject {
         status = quickView ? "Vorschau im anderen Panel – ⌃Q schließt sie" : ""
     }
 
+    func applyTheme() {
+        NSApp.appearance = theme.appearance
+    }
+
+    /// Wechselt das Erscheinungsbild (eigene Wahl oder macOS), bekommt das Terminal passende Grundfarben
+    private func observeAppearance() {
+        guard appearanceObservation == nil else { return }
+        appearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, let t = self.terminalSession else { return }
+                    t.applyStyle(fontSize: self.fontSize)
+                }
+            }
+        }
+    }
+
     func togglePreviewBelow() {
         previewBelow.toggle()
         status = previewBelow ? "Vorschau unter der Liste – ⌃⇧Q blendet sie aus" : ""
@@ -240,6 +281,8 @@ final class AppModel: ObservableObject {
 
     func installKeyMonitor() {
         guard monitors.isEmpty else { return }
+        applyTheme()
+        observeAppearance()
         DragOut.shared.install()
         let previewTarget: () -> URL? = { [weak self] in
             guard let c = self?.cur.current, !c.isParent, c.url.isFileURL else { return nil }

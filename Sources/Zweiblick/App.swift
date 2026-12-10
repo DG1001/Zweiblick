@@ -54,6 +54,11 @@ struct ZweiblickApp: App {
                     model.terminalWide.toggle()
                 }.keyboardShortcut("j", modifiers: [.command, .option, .shift])
                 Button("Terminal ausblenden") { model.hideTerminal() }
+                Menu("Erscheinungsbild") {
+                    ForEach(AppModel.Theme.allCases) { t in
+                        Button((model.theme == t ? "✓ " : "    ") + t.title) { model.theme = t }
+                    }
+                }
                 Menu("Spalten") {
                     ForEach(Column.allCases) { c in
                         Button((model.columns.contains(c) ? "✓ " : "    ") + c.title) { model.toggleColumn(c) }
