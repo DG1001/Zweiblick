@@ -192,7 +192,8 @@ final class AppModel: ObservableObject {
             status = "Terminal – ⌥⌘J springt zwischen Terminal und Panels"
             DispatchQueue.main.async { self.terminal.focus() }
         } else if terminal.hasFocus {
-            NSApp.keyWindow?.makeFirstResponder(nil)
+            terminal.unfocus()
+            status = "Panels – ⌥⌘J oder Tab springt ins Terminal"
         } else {
             terminal.focus()
         }
@@ -200,8 +201,8 @@ final class AppModel: ObservableObject {
 
     func hideTerminal() {
         guard side == .terminal else { return }
+        terminalSession?.unfocus()
         side = nil
-        NSApp.keyWindow?.makeFirstResponder(nil)
     }
 
     /// Terminal wechselt in den Ordner des aktiven Panels

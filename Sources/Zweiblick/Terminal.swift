@@ -96,6 +96,8 @@ final class TerminalSession: NSObject, ObservableObject, LocalProcessTerminalVie
     }
 
     func focus() { view.window?.makeFirstResponder(view) }
+    /// Tastatur zurück an die Panels – über das eigene Fenster, nicht NSApp.keyWindow (das ist nicht immer unseres)
+    func unfocus() { if hasFocus { view.window?.makeFirstResponder(nil) } }
 
     // MARK: LocalProcessTerminalViewDelegate
 
