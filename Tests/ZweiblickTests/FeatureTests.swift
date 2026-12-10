@@ -95,6 +95,57 @@ final class FeatureTests: XCTestCase {
         XCTAssertNil(Git.info(for: fm.temporaryDirectory, items: []))
     }
 
+    func testGitDiff() throws {
+        func git(_ args: String...) throws {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            p.arguments = ["-C", dir.path, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"] + args
+            p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+            try p.run(); p.waitUntilExit()
+        }
+        try XCTSkipUnless(Git.available)
+        try git("init", "-q", "-b", "haupt")
+        // Repo ohne Commit: Datei im Index gilt als komplett neu
+        let f = try write("sub/Grüße.txt", "eins\nzwei\ndrei\n")
+        try git("add", ".")
+        let first = try XCTUnwrap(Git.diff(for: f))
+        XCTAssertEqual(first.added, 3); XCTAssertEqual(first.removed, 0)
+        try git("commit", "-q", "-m", "x")
+        XCTAssertTrue(try XCTUnwrap(Git.diff(for: f)).isEmpty)
+        // Index und Arbeitskopie zusammen gegenüber HEAD
+        try write("sub/Grüße.txt", "eins\nZWEI\ndrei\nvier\n")
+        try git("add", ".")
+        try write("sub/Grüße.txt", "eins\nZWEI\ndrei\nvier\nfünf\n")
+        let d = try XCTUnwrap(Git.diff(for: f))
+        XCTAssertEqual(d.added, 3); XCTAssertEqual(d.removed, 1)
+        XCTAssertEqual(d.lines.first?.kind, .hunk)
+        let del = try XCTUnwrap(d.lines.first { $0.kind == .del })
+        XCTAssertEqual(del.text, "zwei"); XCTAssertEqual(del.old, 2); XCTAssertNil(del.new)
+        let last = try XCTUnwrap(d.lines.last { $0.kind == .add })
+        XCTAssertEqual(last.text, "fünf"); XCTAssertEqual(last.new, 5)
+    }
+
+    func testDiffParser() {
+        let text = """
+        diff --git a/x b/x
+        index 1..2 100644
+        --- a/x
+        +++ b/x
+        @@ -10,2 +10,2 @@ func a()
+         gleich
+        -alt
+        +neu
+        \\ No newline at end of file
+        """
+        let d = Git.parseDiff(text, maxLines: 3)
+        XCTAssertEqual(d.lines.map(\.kind), [.hunk, .context, .del])
+        XCTAssertTrue(d.truncated)
+        XCTAssertEqual(d.lines[1].old, 10); XCTAssertEqual(d.lines[1].new, 10)
+        XCTAssertEqual(d.lines[2].old, 11)
+        XCTAssertEqual(d.added, 1); XCTAssertEqual(d.removed, 1)
+        XCTAssertTrue(Git.parseDiff("Binary files a/x and b/x differ\n").binary)
+    }
+
     func testSFTPListParsing() {
         let out = """
         sftp> ls -lan

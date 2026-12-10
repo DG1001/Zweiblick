@@ -132,3 +132,93 @@ enum Git {
         return (branch, ahead, behind, files)
     }
 }
+
+// MARK: - Diff einer Datei
+
+struct DiffLine: Equatable, Sendable {
+    enum Kind: Sendable { case hunk, add, del, context, note }
+    let kind: Kind
+    let text: String
+    /// Zeilennummer alt / neu (nil, wo es sie nicht gibt)
+    let old: Int?
+    let new: Int?
+}
+
+struct FileDiff: Sendable {
+    var lines: [DiffLine] = []
+    var added = 0
+    var removed = 0
+    var binary = false
+    var truncated = false
+    var isEmpty: Bool { lines.isEmpty && !binary }
+}
+
+extension Git {
+    /// Nicht committete Änderungen der Datei gegenüber HEAD (Index und Arbeitskopie zusammen)
+    static func diff(for file: URL, maxLines: Int = 20_000) -> FileDiff? {
+        guard available else { return nil }
+        let dir = file.deletingLastPathComponent().path, name = file.lastPathComponent
+        let base = ["-C", dir, "-c", "core.quotepath=off", "diff", "--no-color", "--no-ext-diff", "-M"]
+        if let out = run(base + ["HEAD", "--", name]) { return parseDiff(out, maxLines: maxLines) }
+        // Repo ohne Commit: alles im Index ist neu
+        guard let staged = run(base + ["--cached", "--", name]) else { return nil }
+        return parseDiff(staged + (run(base + ["--", name]) ?? ""), maxLines: maxLines)
+    }
+
+    private static func run(_ args: [String]) -> String? {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        p.arguments = args
+        var env = ProcessInfo.processInfo.environment
+        env["GIT_OPTIONAL_LOCKS"] = "0"
+        p.environment = env
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        p.standardInput = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return nil }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return p.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
+    }
+
+    static func parseDiff(_ text: String, maxLines: Int = 20_000) -> FileDiff {
+        var d = FileDiff()
+        var old = 0, new = 0
+        var inHunk = false
+        for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(raw)
+            if line.hasPrefix("diff --git ") { inHunk = false; continue }
+            if line.hasPrefix("Binary files ") { d.binary = true; continue }
+            if line.hasPrefix("@@") {
+                // @@ -12,3 +12,5 @@ Kontext
+                let f = line.split(separator: " ")
+                if f.count >= 3 {
+                    old = Int(f[1].dropFirst().split(separator: ",").first ?? "") ?? 0
+                    new = Int(f[2].dropFirst().split(separator: ",").first ?? "") ?? 0
+                }
+                inHunk = true
+                append(&d, DiffLine(kind: .hunk, text: line, old: nil, new: nil), maxLines)
+                continue
+            }
+            guard inHunk else { continue }   // index-, ---- und +++-Zeilen
+            if line.hasPrefix("+") {
+                d.added += 1
+                append(&d, DiffLine(kind: .add, text: String(line.dropFirst()), old: nil, new: new), maxLines); new += 1
+            } else if line.hasPrefix("-") {
+                d.removed += 1
+                append(&d, DiffLine(kind: .del, text: String(line.dropFirst()), old: old, new: nil), maxLines); old += 1
+            } else if line.hasPrefix(" ") {
+                append(&d, DiffLine(kind: .context, text: String(line.dropFirst()), old: old, new: new), maxLines)
+                old += 1; new += 1
+            } else if line.hasPrefix("\\") {
+                append(&d, DiffLine(kind: .note, text: line, old: nil, new: nil), maxLines)
+            }
+        }
+        return d
+    }
+
+    private static func append(_ d: inout FileDiff, _ l: DiffLine, _ max: Int) {
+        if d.lines.count < max { d.lines.append(l) } else { d.truncated = true }
+    }
+}

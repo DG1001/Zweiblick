@@ -42,6 +42,9 @@ struct ZweiblickApp: App {
             CommandGroup(before: .toolbar) {
                 Button(model.quickView ? "Vorschau schließen" : "Vorschau im anderen Panel") { model.toggleQuickView() }
                     .keyboardShortcut("q", modifiers: .control)
+                Button(model.previewBelow ? "Vorschau unter der Liste ausblenden" : "Vorschau unter der Liste") {
+                    model.togglePreviewBelow()
+                }.keyboardShortcut("q", modifiers: [.control, .shift])
                 Divider()
                 Button(model.side == .terminal ? "Zwischen Terminal und Panels wechseln" : "Terminal im anderen Panel") {
                     model.toggleTerminal()

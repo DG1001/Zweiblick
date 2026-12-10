@@ -45,6 +45,15 @@ final class AppModel: ObservableObject {
         get { side == .preview }
         set { side = newValue ? .preview : (side == .preview ? nil : side) }
     }
+    /// Vorschau unter der Dateiliste (⌃⇧Q): oben die Liste, unten die Datei unter dem Cursor
+    @Published var previewBelow = UserDefaults.standard.bool(forKey: "previewBelow") {
+        didSet { UserDefaults.standard.set(previewBelow, forKey: "previewBelow") }
+    }
+    /// Anteil der Liste an der Panelhöhe, wenn die Vorschau darunter steht
+    @Published var previewSplit: CGFloat = {
+        let v = UserDefaults.standard.double(forKey: "previewSplit")
+        return v > 0 ? v : 0.55
+    }() { didSet { UserDefaults.standard.set(Double(previewSplit), forKey: "previewSplit") } }
     /// Das eingebettete Terminal entsteht erst beim ersten Öffnen und läuft dann weiter
     private(set) var terminalSession: TerminalSession?
     var terminal: TerminalSession {
@@ -169,6 +178,11 @@ final class AppModel: ObservableObject {
         status = quickView ? "Vorschau im anderen Panel – ⌃Q schließt sie" : ""
     }
 
+    func togglePreviewBelow() {
+        previewBelow.toggle()
+        status = previewBelow ? "Vorschau unter der Liste – ⌃⇧Q blendet sie aus" : ""
+    }
+
     // MARK: Terminal
 
     /// ⌥⌘J: einblenden – dann zwischen Terminal und Panels hin- und herspringen
@@ -290,6 +304,7 @@ final class AppModel: ObservableObject {
             QuickLook.shared.close(); return true
         case 1 where f == .control: cur.filter = cur.filter == nil ? "" : nil; return true   // ⌃S Schnellfilter
         case 12 where f == .control: toggleQuickView(); return true    // ⌃Q Vorschau
+        case 12 where f == [.control, .shift]: togglePreviewBelow(); return true  // ⌃⇧Q Vorschau unten
         case 48 where ctrl: cur.cycleTab(shift ? -1 : 1); return true  // ⌃Tab
         case 17 where f == .command: cur.newTab(); return true         // ⌘T
         case 13 where f == .command && cur.tabs.count > 1: cur.closeTab(cur.tabIndex); return true  // ⌘W

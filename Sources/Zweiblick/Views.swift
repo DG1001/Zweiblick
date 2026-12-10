@@ -55,6 +55,9 @@ struct ContentView: View {
             case .preview: PreviewPane(pane: app.cur)
             case .terminal: TerminalPane(session: app.terminal)
             }
+        } else if app.previewBelow && app.side != .preview {
+            // neben einer Vorschau im anderen Panel wäre die zweite doppelt
+            ListWithPreview(pane: app.panes[i], isActive: app.active == i)
         } else {
             PaneView(pane: app.panes[i], isActive: app.active == i)
         }
@@ -297,7 +300,8 @@ struct PaneView: View {
 
     /// Ein Klick setzt den Cursor sofort; der zweite Klick eines Doppelklicks öffnet
     private func click(_ i: Int, _ item: FileItem) {
-        NSApp.keyWindow?.makeFirstResponder(nil)   // Tastatur zurück an die Liste
+        // Tastatur zurück an die Liste (auch wenn das Fenster gerade nicht vorn ist)
+        (NSApp.keyWindow ?? NSApp.mainWindow)?.makeFirstResponder(nil)
         app.active = pane.index
         let flags = NSEvent.modifierFlags
         if flags.contains(.shift) { pane.markRange(to: i) }
@@ -465,17 +469,105 @@ struct ColumnResizer: View {
     }
 }
 
+// MARK: - Dateiliste mit Vorschau darunter
+
+/// Oben die Dateiliste, unten die Vorschau der Datei unter dem Cursor – die Trennlinie lässt sich ziehen
+struct ListWithPreview: View {
+    @EnvironmentObject var app: AppModel
+    let pane: Pane
+    let isActive: Bool
+    @State private var start: CGFloat?
+
+    /// Unterhalb dieser Höhe wäre beides zu knapp – dann nur die Liste
+    static let minHeight: CGFloat = 400
+
+    var body: some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            if h < Self.minHeight {
+                PaneView(pane: pane, isActive: isActive)
+            } else {
+                // Liste: Ortsleiste, Pfad, Kopf und Fußzeile brauchen schon gut 110 pt
+                let listH = min(max(h * app.previewSplit, 230), h - 150)
+                VStack(spacing: 0) {
+                    PaneView(pane: pane, isActive: isActive).frame(height: listH)
+                    handle(total: h, listH: listH)
+                    PreviewPane(pane: pane, below: true)
+                }
+            }
+        }
+    }
+
+    private func handle(total: CGFloat, listH: CGFloat) -> some View {
+        Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1)
+            .frame(maxWidth: .infinity).frame(height: 7)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .contentShape(Rectangle())
+            .onHover { inside in if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() } }
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .onChanged { v in
+                    if start == nil { start = listH }
+                    app.previewSplit = min(max(((start ?? listH) + v.translation.height) / total, 0.2), 0.85)
+                }
+                .onEnded { _ in start = nil })
+            .onTapGesture(count: 2) { app.previewSplit = 0.55 }
+            .help("Ziehen ändert die Höhe, Doppelklick setzt sie zurück")
+    }
+}
+
 // MARK: - Vorschau im anderen Panel
 
 struct PreviewPane: View {
     @EnvironmentObject var app: AppModel
     @ObservedObject var pane: Pane
+    /// Unter der eigenen Liste statt im anderen Panel
+    var below = false
     /// Markdown formatiert oder als Text – bleibt zwischen Programmstarts erhalten
     @AppStorage("markdownFormatted") private var formatted = true
+    /// Was die Vorschau gerade zeigt – folgt dem Cursor leicht verzögert, damit schnelles Blättern flüssig bleibt
+    @State private var shown: FileItem?
+
+    private var target: FileItem? {
+        guard let c = pane.current, !c.isParent else { return nil }
+        return c
+    }
+
+    /// Bei geänderten Git-Dateien zuerst den Diff zeigen – bleibt zwischen Programmstarts erhalten
+    @AppStorage("previewDiff") private var preferDiff = true
+
+    /// Der angezeigte Eintrag mit frischen Daten (Größe, Datum), solange der Cursor darauf steht
+    private var live: FileItem? { target?.url == shown?.url ? target : shown }
 
     private var isMarkdown: Bool {
-        guard let c = pane.current, !c.isParent, !c.isDir, c.url.isFileURL else { return false }
+        guard let c = shown, !c.isDir, c.url.isFileURL else { return false }
         return Markdown.isMarkdown(c.url)
+    }
+
+    private var gitState: GitState? { shown.flatMap { pane.gitStates[$0.name] } }
+
+    /// Datei hat nicht committete Änderungen, die sich als Diff zeigen lassen
+    private var hasDiff: Bool {
+        guard let c = shown, !c.isDir, c.url.isFileURL, let g = gitState else { return false }
+        return g != .untracked && g != .deleted
+    }
+
+    enum Mode: Hashable { case content, formatted, text, diff }
+
+    private var mode: Mode {
+        if hasDiff && preferDiff { return .diff }
+        if isMarkdown { return formatted ? .formatted : .text }
+        return .content
+    }
+
+    private var modeBinding: Binding<Mode> {
+        Binding(get: { mode }, set: { m in
+            switch m {
+            case .diff: preferDiff = true
+            case .formatted: preferDiff = false; formatted = true
+            case .text: preferDiff = false; formatted = false
+            case .content: preferDiff = false
+            }
+        })
     }
 
     var body: some View {
@@ -484,39 +576,62 @@ struct PreviewPane: View {
                 Image(systemName: "eye").foregroundStyle(.tint)
                 Text("Vorschau").font(.system(size: 12, weight: .semibold))
                 Spacer()
-                if isMarkdown {
-                    Picker("", selection: $formatted) {
-                        Text("Formatiert").tag(true)
-                        Text("Text").tag(false)
+                if isMarkdown || hasDiff {
+                    Picker("", selection: modeBinding) {
+                        if isMarkdown {
+                            Text("Formatiert").tag(Mode.formatted)
+                            Text("Text").tag(Mode.text)
+                        } else {
+                            Text("Inhalt").tag(Mode.content)
+                        }
+                        if hasDiff { Text("Diff").tag(Mode.diff) }
                     }
                     .pickerStyle(.segmented).controlSize(.small).fixedSize()
-                    .help("Markdown formatiert oder als reinen Text zeigen")
+                    .help(hasDiff ? "Inhalt oder nicht committete Änderungen (Diff) zeigen"
+                                  : "Markdown formatiert oder als reinen Text zeigen")
                 }
-                Button { app.toggleQuickView() } label: { Image(systemName: "xmark.circle.fill") }
-                    .buttonStyle(.plain).foregroundStyle(.secondary).help("Vorschau schließen (⌃Q)")
+                Button { below ? app.togglePreviewBelow() : app.toggleQuickView() } label: {
+                    Image(systemName: "xmark.circle.fill")
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .help(below ? "Vorschau unter der Liste ausblenden (⌃⇧Q)" : "Vorschau schließen (⌃Q)")
             }
-            .padding(.horizontal, 10).frame(height: 30)
+            .padding(.horizontal, 10).frame(height: below ? 26 : 30)
             Divider()
-            if let item = pane.current, !item.isParent {
+            if let item = target {
                 info(item)
                 Divider()
-                if item.url.isFileURL {
-                    if item.isDir {
-                        FolderPreview(pane: pane, item: item).id(item.url)
-                    } else if isMarkdown && formatted {
-                        MarkdownView(url: item.url).id(item.url)
+                if let item = live {
+                    if item.url.isFileURL {
+                        if item.isDir {
+                            FolderPreview(pane: pane, item: item).id(item.url)
+                        } else if mode == .diff {
+                            DiffView(url: item.url,
+                                     stamp: "\(item.url.path)|\(item.modified?.timeIntervalSince1970 ?? 0)|\(item.size)|\(gitState?.rawValue ?? "")")
+                                .id(item.url)
+                        } else if mode == .formatted {
+                            MarkdownView(url: item.url).id(item.url)
+                        } else {
+                            QuickLookView(url: item.url).id(item.url)
+                        }
                     } else {
-                        QuickLookView(url: item.url).id(item.url)
+                        placeholder("Serverdateien zeigt F3 nach dem Laden", icon: "network")
                     }
                 } else {
-                    placeholder("Serverdateien zeigt F3 nach dem Laden", icon: "network")
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
-                placeholder("Datei im anderen Panel auswählen", icon: "doc.viewfinder")
+                placeholder(below ? "Datei in der Liste auswählen" : "Datei im anderen Panel auswählen",
+                            icon: "doc.viewfinder")
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .controlBackgroundColor))
+        .task(id: target?.url) {
+            // erste Anzeige sofort, danach erst wenn der Cursor kurz stehen bleibt
+            if shown != nil, target != nil { try? await Task.sleep(nanoseconds: 120_000_000) }
+            if !Task.isCancelled { shown = target }
+        }
     }
 
     private func info(_ item: FileItem) -> some View {
@@ -524,7 +639,7 @@ struct PreviewPane: View {
             ? (try? item.url.resourceValues(forKeys: [.localizedTypeDescriptionKey]))?.localizedTypeDescription : nil
         return HStack(spacing: 10) {
             Image(nsImage: item.url.isFileURL ? NSWorkspace.shared.icon(forFile: item.url.path) : IconCache.icon(for: item))
-                .resizable().frame(width: 36, height: 36)
+                .resizable().frame(width: below ? 28 : 36, height: below ? 28 : 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name).font(.system(size: 13, weight: .semibold)).lineLimit(2).truncationMode(.middle)
                 Text([kind, item.isDir ? nil : Fmt.bytes(item.size), item.modified.map { Fmt.date.string(from: $0) }]
@@ -536,7 +651,7 @@ struct PreviewPane: View {
             }
             Spacer()
         }
-        .padding(10)
+        .padding(below ? 7 : 10)
     }
 
     private func placeholder(_ text: String, icon: String) -> some View {
