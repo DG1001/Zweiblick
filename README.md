@@ -5,6 +5,8 @@ Nativ mit SwiftUI und AppKit, kein Electron. Benötigt macOS 14 oder neuer.
 
 *A keyboard-driven two-pane file manager for macOS in the spirit of Total Commander. Native SwiftUI/AppKit. The UI is German.*
 
+![Zweiblick: links ein Git-Repository mit farbigem Status, rechts die formatierte Markdown-Vorschau](docs/screenshot.jpg)
+
 **Was drin ist:** Tabs je Panel · Suche nach Name und Inhalt · Mehrfach-Umbenennen · Ordnervergleich ·
 Archive (zip, tar, 7z) wie Ordner öffnen · Quick Look und Vorschau im anderen Panel (Markdown formatiert) ·
 eingebettetes Terminal (htop, btop, Claude Code …) · SFTP über das System-ssh · Git-Status · Finder-Tags ·
