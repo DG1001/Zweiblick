@@ -314,7 +314,11 @@ final class AppModel: ObservableObject {
         case 120 where f == .shift: openCompare(); return true         // ⇧F2
         case 118 where f == .shift: newFile(); return true             // ⇧F4
         case 96 where f == .option: pack(); return true                // ⌥F5
-        case 48 where plain: active = 1 - active; return true          // Tab: Panel wechseln
+        case 48 where plain:                                           // Tab: Panel wechseln
+            // Neben dem Terminal: hineinspringen statt Liste und Terminal die Seiten tauschen zu lassen
+            if side == .terminal { terminal.focus(); status = "Terminal – ⌥⌘J springt zurück zur Liste" }
+            else { active = 1 - active }
+            return true
         case 126 where plain || shift: cur.move(-1, extendMark: shift); return true
         case 125 where plain || shift: cur.move(1, extendMark: shift); return true
         case 126 where cmd: cur.goUp(); return true

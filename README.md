@@ -23,7 +23,7 @@ Für `/Library` etc. unter Systemeinstellungen → Datenschutz → „Vollständ
 ## Tasten
 | Taste | Aktion |
 |---|---|
-| Tab | Panel wechseln |
+| Tab | Panel wechseln – bei eingeblendetem Terminal ins Terminal springen (zurück mit ⌥⌘J) |
 | ↑ ↓ / Bild / Pos1 / Ende | Cursor |
 | Enter / Backspace | Ordner öffnen / eine Ebene hoch |
 | Leertaste, ⇧↑↓, ⌘-Klick, ⇧-Klick | markieren (rot; Leertaste auf Ordner berechnet seine Größe) · ⌘A alles |
